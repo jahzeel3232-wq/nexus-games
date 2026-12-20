@@ -1,0 +1,846 @@
+
+<!DOCTYPE html>
+<html lang="es">
+<head>
+
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#0c1020">
+
+<title>NEXUS GAMES | Juegos independientes</title>
+
+<style>
+
+:root {
+  color-scheme:dark;
+  --bg:#0c1020;
+  --panel:#151d31;
+  --text:#f4f5fb;
+  --muted:#a6b0c6;
+  --line:#2b3850;
+  --accent:#ae98ff;
+  --mint:#85e6c0;
+}
+
+* {
+  box-sizing:border-box;
+}
+
+html {
+  scroll-behavior:smooth;
+}
+
+body {
+  margin:0;
+  background:var(--bg);
+  color:var(--text);
+  font:16px/1.5 system-ui,Arial,sans-serif;
+}
+
+button,a,input {
+  font:inherit;
+}
+
+button,a {
+  touch-action:manipulation;
+}
+
+a {
+  color:inherit;
+  text-decoration:none;
+}
+
+button {
+  cursor:pointer;
+}
+
+button:focus-visible,
+a:focus-visible,
+input:focus-visible {
+  outline:3px solid var(--mint);
+  outline-offset:3px;
+}
+
+.wrap {
+  width:min(1120px,calc(100% - 40px));
+  margin:auto;
+}
+
+/* CABECERA */
+
+header {
+  border-bottom:1px solid var(--line);
+  background:#10162a;
+}
+
+.header {
+  min-height:74px;
+  display:flex;
+  align-items:center;
+  gap:28px;
+  justify-content:space-between;
+}
+
+.logo {
+  font-size:22px;
+  font-weight:900;
+  letter-spacing:-1px;
+  white-space:nowrap;
+}
+
+.logo span {
+  color:var(--accent);
+}
+
+nav {
+  display:flex;
+  gap:22px;
+  align-items:center;
+}
+
+nav a,nav button {
+  color:var(--muted);
+  background:none;
+  border:0;
+  padding:8px 0;
+}
+
+nav a:hover,
+nav button:hover {
+  color:var(--text);
+}
+
+/* JUEGO DESTACADO */
+
+.hero {
+  margin:34px 0 46px;
+  min-height:370px;
+  display:grid;
+  grid-template-columns:1fr 1fr;
+  align-items:center;
+  overflow:hidden;
+  background:linear-gradient(
+    115deg,#242044,#182b43
+  );
+  border:1px solid #3c4264;
+  border-radius:20px;
+}
+
+.hero-copy {
+  padding:42px;
+}
+
+.eyebrow {
+  font-size:12px;
+  letter-spacing:2px;
+  font-weight:700;
+  color:var(--mint);
+  margin:0 0 10px;
+}
+
+h1 {
+  font-size:clamp(40px,6vw,72px);
+  line-height:.98;
+  letter-spacing:-3px;
+  margin:0 0 20px;
+}
+
+h1 span {
+  color:var(--accent);
+}
+
+.hero-copy p:not(.eyebrow) {
+  color:#d4d9eb;
+  max-width:420px;
+}
+
+.primary {
+  display:inline-flex;
+  align-items:center;
+  justify-content:center;
+  gap:10px;
+  background:var(--accent);
+  color:#17132d;
+  border:0;
+  font-weight:800;
+  padding:13px 22px;
+  border-radius:9px;
+}
+
+.primary:hover {
+  background:#d1c3ff;
+}
+
+.art-frame {
+  height:100%;
+  min-height:320px;
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  background:#172c40;
+  overflow:hidden;
+}
+
+canvas {
+  display:block;
+  width:100%;
+  height:auto;
+  image-rendering:pixelated;
+}
+
+/* CATÁLOGO */
+
+.section-head {
+  display:flex;
+  justify-content:space-between;
+  align-items:center;
+  gap:18px;
+  flex-wrap:wrap;
+}
+
+h2 {
+  font-size:28px;
+  letter-spacing:-.7px;
+  margin:0;
+}
+
+.search {
+  color:var(--text);
+  background:#161f33;
+  border:1px solid var(--line);
+  border-radius:9px;
+  padding:12px 15px;
+  width:min(100%,330px);
+}
+
+.filters {
+  display:flex;
+  gap:8px;
+  margin:20px 0;
+}
+
+.filter {
+  background:#161f33;
+  border:1px solid var(--line);
+  color:var(--muted);
+  border-radius:8px;
+  padding:8px 16px;
+}
+
+.filter.selected {
+  background:#a48bff;
+  color:#141126;
+  border-color:#a48bff;
+  font-weight:700;
+}
+
+.games {
+  display:grid;
+  grid-template-columns:
+    repeat(auto-fill,minmax(270px,1fr));
+  gap:20px;
+}
+
+.game {
+  background:var(--panel);
+  border:1px solid var(--line);
+  border-radius:13px;
+  overflow:hidden;
+  max-width:370px;
+}
+
+.game:hover {
+  border-color:#7465ad;
+}
+
+.cover {
+  background:#1e3449;
+}
+
+.game-info {
+  padding:18px;
+}
+
+.game-title {
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:10px;
+}
+
+.game-title h3 {
+  margin:0;
+  font-size:21px;
+}
+
+.heart {
+  border:1px solid var(--line);
+  background:#202c44;
+  color:#d7dfef;
+  border-radius:8px;
+  padding:6px 11px;
+  font-size:20px;
+}
+
+.heart[aria-pressed="true"] {
+  color:#ff9ab5;
+  border-color:#b75c7c;
+}
+
+.tags {
+  color:var(--mint);
+  font-size:13px;
+  margin:10px 0 6px;
+}
+
+.info {
+  color:var(--muted);
+  font-size:14px;
+  margin:0 0 18px;
+}
+
+.play {
+  display:block;
+  text-align:center;
+  border:1px solid #7766cd;
+  background:#25234a;
+  border-radius:8px;
+  color:#ded3ff;
+  font-weight:700;
+  padding:10px;
+}
+
+.play:hover {
+  background:#443b79;
+}
+
+#empty {
+  color:var(--muted);
+  padding:26px 0;
+}
+
+footer {
+  margin-top:54px;
+  border-top:1px solid var(--line);
+  color:var(--muted);
+  font-size:13px;
+  padding:24px 0;
+}
+
+[hidden] {
+  display:none!important;
+}
+
+/* DISEÑO PARA CELULARES */
+
+@media(max-width:700px) {
+
+  .wrap {
+    width:calc(100% - 26px);
+  }
+
+  .header {
+    gap:12px;
+    min-height:62px;
+  }
+
+  nav {
+    gap:12px;
+    font-size:13px;
+  }
+
+  .logo {
+    font-size:19px;
+  }
+
+  .hero {
+    grid-template-columns:1fr;
+    margin-top:18px;
+  }
+
+  .hero-copy {
+    padding:26px;
+  }
+
+  .art-frame {
+    min-height:0;
+  }
+
+  .hero h1 {
+    font-size:48px;
+  }
+
+  .search {
+    width:100%;
+  }
+
+  .game {
+    max-width:none;
+  }
+}
+
+</style>
+</head>
+
+<body>
+
+<header>
+
+  <div class="wrap header">
+
+    <a href="#inicio" class="logo">
+      NEXUS<span> GAMES</span>
+    </a>
+
+    <nav aria-label="Navegación">
+
+      <a href="#inicio">Inicio</a>
+
+      <a href="#juegos">Juegos</a>
+
+      <button id="navFavorites" type="button">
+        Favoritos
+      </button>
+
+    </nav>
+
+  </div>
+
+</header>
+
+<main class="wrap" id="inicio">
+
+  <!-- JUEGO DESTACADO -->
+
+  <section class="hero" aria-label="Juego destacado">
+
+    <div class="hero-copy">
+
+      <p class="eyebrow">JUEGO DESTACADO</p>
+
+      <h1>PIXEL<br><span>QUEST</span></h1>
+
+      <p>
+        Explora 30 niveles, desbloquea tres mundos
+        y supera a sus guardianes en esta aventura
+        pixel art.
+      </p>
+
+      <a class="primary" href="./PIXEL-QUEST/index.html">
+        ▶ Jugar ahora
+      </a>
+
+    </div>
+
+    <div class="art-frame">
+
+      <canvas
+        class="pixel-cover"
+        width="480"
+        height="300"
+        role="img"
+        aria-label="Aventurero pixel art en el bosque"
+      ></canvas>
+
+    </div>
+
+  </section>
+
+  <!-- BIBLIOTECA -->
+
+  <section id="juegos">
+
+    <div class="section-head">
+
+      <h2>Biblioteca de juegos</h2>
+
+      <input
+        id="search"
+        class="search"
+        type="search"
+        placeholder="Buscar juegos..."
+        aria-label="Buscar juegos"
+      >
+
+    </div>
+
+    <div class="filters">
+
+      <button
+        class="filter selected"
+        id="all"
+        type="button"
+        aria-pressed="true"
+      >
+        Todos
+      </button>
+
+      <button
+        class="filter"
+        id="favorites"
+        type="button"
+        aria-pressed="false"
+      >
+        Favoritos
+      </button>
+
+    </div>
+
+    <div class="games">
+
+      <article class="game" id="pixelCard">
+
+        <div class="cover">
+
+          <canvas
+            class="pixel-cover"
+            width="480"
+            height="300"
+            role="img"
+            aria-label="Portada de Pixel Quest"
+          ></canvas>
+
+        </div>
+
+        <div class="game-info">
+
+          <div class="game-title">
+
+            <h3>Pixel Quest</h3>
+
+            <button
+              id="heart"
+              class="heart"
+              type="button"
+              aria-label="Añadir Pixel Quest a favoritos"
+              aria-pressed="false"
+            >
+              ♡
+            </button>
+
+          </div>
+
+          <p class="tags">
+            Plataformas · Pixel art
+          </p>
+
+          <p class="info">
+            30 niveles, 6 personajes y contrarreloj.
+            Computadora y celular.
+          </p>
+
+          <a
+            class="play"
+            href="./PIXEL-QUEST/index.html"
+          >
+            Jugar →
+          </a>
+
+        </div>
+
+      </article>
+
+    </div>
+
+    <p id="empty" role="status" hidden>
+      No se encontraron juegos.
+    </p>
+
+  </section>
+
+</main>
+
+<footer>
+
+  <div class="wrap">
+    NEXUS GAMES · Videojuegos independientes
+  </div>
+
+</footer>
+
+<script>
+
+// GENERAR PORTADA ORIGINAL PIXEL ART
+
+for(const c of document.querySelectorAll(".pixel-cover")) {
+
+  const x = c.getContext("2d");
+
+  function r(a,b,w,h,color) {
+
+    x.fillStyle = color;
+
+    x.fillRect(a,b,w,h);
+  }
+
+  // Cielo y sol
+
+  r(0,0,480,300,"#78bbd3");
+
+  r(350,28,38,38,"#ffe9a2");
+
+  // Montañas
+
+  for(let i=0;i<4;i++) {
+
+    for(let j=0;j<8;j++) {
+
+      r(
+
+        i*150-40+j*9,
+
+        208-j*15,
+
+        145-j*18,
+
+        92+j*15,
+
+        "#658f9e"
+
+      );
+
+    }
+  }
+
+  // Árboles
+
+  for(let i=0;i<7;i++) {
+
+    const a = i*85-20;
+
+    r(a+33,160,9,105,"#4a605d");
+
+    r(a+4,143,67,30,"#397b74");
+
+    r(a+15,119,46,37,"#4c9782");
+
+    r(a+28,100,26,25,"#6cb39a");
+
+  }
+
+  // Suelo
+
+  r(0,260,480,40,"#614a45");
+
+  r(0,255,480,11,"#6dbb70");
+
+  for(let i=0;i<480;i+=24) {
+
+    r(i,269,14,3,"#866950");
+
+    r(i+10,287,14,3,"#866950");
+
+  }
+
+  // Plataformas
+
+  r(65,221,98,12,"#775c4a");
+  r(65,217,98,5,"#8cd283");
+
+  r(315,196,99,12,"#775c4a");
+  r(315,192,99,5,"#8cd283");
+
+  // Personaje
+
+  const sprite = [
+
+    "..hhhh..",
+    ".hhhhhh.",
+    ".hssss..",
+    ".hsess..",
+    "..ssss..",
+    ".bbbbbb.",
+    "bb.bbb.b",
+    "..bbbb..",
+    "..d..d..",
+    ".dd..dd."
+
+  ];
+
+  const color = {
+
+    h:"#e9bc63",
+    s:"#edb58b",
+    e:"#263042",
+    b:"#258e91",
+    d:"#20384c"
+
+  };
+
+  sprite.forEach((row,j)=>{
+
+    Array.from(row).forEach((v,i)=>{
+
+      if(color[v]) {
+
+        r(
+          215+i*7,
+          185+j*7,
+          7,7,color[v]
+        );
+
+      }
+    });
+  });
+
+  // Monedas
+
+  for(const a of [90,123,335,368]) {
+
+    const b = a<200?191:166;
+
+    r(a,b,9,13,"#ffcf48");
+
+    r(a+2,b+3,3,7,"#fff6ad");
+
+  }
+}
+
+// SISTEMA DE BÚSQUEDA Y FAVORITOS
+
+const search = document.getElementById("search");
+
+const card = document.getElementById("pixelCard");
+
+const heart = document.getElementById("heart");
+
+const empty = document.getElementById("empty");
+
+let favorite = false;
+let filter = "all";
+
+try {
+
+  favorite = localStorage.getItem(
+    "nexusPixelFavorite"
+  )==="yes";
+
+} catch(e) {}
+
+function refresh() {
+
+  const query =
+    search.value.trim().toLowerCase();
+
+  const match =
+    "pixel quest plataformas pixel art aventura"
+      .includes(query);
+
+  const visible =
+
+    match &&
+
+    (filter==="all" || favorite);
+
+  card.hidden = !visible;
+
+  empty.hidden = visible;
+
+  empty.textContent =
+
+    filter==="favorites" && !favorite
+
+      ? "Todavía no tienes juegos favoritos."
+
+      : "No se encontraron juegos.";
+
+  heart.textContent = favorite?"♥":"♡";
+
+  heart.setAttribute(
+
+    "aria-pressed",
+
+    String(favorite)
+
+  );
+
+  heart.setAttribute(
+
+    "aria-label",
+
+    favorite
+
+      ? "Eliminar Pixel Quest de favoritos"
+
+      : "Añadir Pixel Quest a favoritos"
+
+  );
+
+  for(const id of ["all","favorites"]) {
+
+    const b = document.getElementById(id);
+
+    const selected = id===filter;
+
+    b.classList.toggle(
+      "selected",selected
+    );
+
+    b.setAttribute(
+      "aria-pressed",String(selected)
+    );
+  }
+}
+
+function setFilter(value) {
+
+  filter = value;
+
+  refresh();
+
+}
+
+search.addEventListener("input",refresh);
+
+heart.addEventListener("click",()=>{
+
+  favorite = !favorite;
+
+  try {
+
+    localStorage.setItem(
+
+      "nexusPixelFavorite",
+
+      favorite?"yes":"no"
+
+    );
+
+  } catch(e) {}
+
+  refresh();
+
+});
+
+document.getElementById("all")
+  .addEventListener("click",()=>{
+
+    setFilter("all");
+
+  });
+
+document.getElementById("favorites")
+  .addEventListener("click",()=>{
+
+    setFilter("favorites");
+
+  });
+
+document.getElementById("navFavorites")
+  .addEventListener("click",()=>{
+
+    search.value = "";
+
+    setFilter("favorites");
+
+    document.getElementById("juegos")
+      .scrollIntoView();
+
+  });
+
+refresh();
+
+</script>
+
+</body>
+</html>
