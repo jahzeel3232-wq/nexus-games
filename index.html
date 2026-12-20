@@ -1518,3 +1518,236 @@ refresh();
 
 })();
 </script>
+
+<script>
+// NEXUS GAMES - FRAGMENTED SKY
+(()=>{
+ if(document.getElementById("fragmentedCard"))return;
+ const games=document.querySelector(".games");
+ if(!games)return;
+
+ const card=document.createElement("article");
+ card.className="game";
+ card.id="fragmentedCard";
+ card.innerHTML=
+ '<div class="cover"><canvas id="fragmentedCover" width="240" height="150" role="img" aria-label="Islas flotantes, cristales y un portal astral"></canvas></div>'+
+ '<div class="game-info"><div class="game-title"><h3>Fragmented Sky</h3>'+
+ '<button id="fragmentedHeart" class="heart" type="button" aria-pressed="false" aria-label="Añadir Fragmented Sky a favoritos">♡</button></div>'+
+ '<p class="tags">Exploración · Aventuras · Pixel art</p>'+
+ '<p class="info">Conecta islas flotantes, construye tu refugio, descubre criaturas y explora dimensiones misteriosas.</p>'+
+ '<a class="play" href="./FRAGMENTED-SKY/index.html">Jugar →</a></div>';
+ games.append(card);
+
+ // PORTADA PIXEL ART
+ const c=document.getElementById("fragmentedCover").getContext("2d");
+
+ const r=(x,y,w,h,color)=>{
+  if(w<=0||h<=0)return;
+  c.fillStyle=color;
+  c.fillRect(Math.round(x),Math.round(y),Math.round(w),Math.round(h));
+ };
+
+ const sky=c.createLinearGradient(0,0,0,150);
+ sky.addColorStop(0,"#425a90");
+ sky.addColorStop(1,"#acd9d3");
+ c.fillStyle=sky;
+ c.fillRect(0,0,240,150);
+
+ r(190,12,20,20,"#fff0b4");
+ r(194,16,12,12,"#ffe3a2");
+
+ function cloud(x,y){
+  r(x,y+6,44,6,"#9ec1d6");
+  r(x+5,y+2,34,7,"#dae9ef");
+  r(x+15,y-4,17,8,"#f3f8f7");
+ }
+
+ cloud(7,22);
+ cloud(113,38);
+ cloud(7,129);
+ cloud(180,120);
+
+ // PUENTES
+ function bridge(x,y,x2,y2){
+  c.save();
+  c.translate(x,y);
+  const d=Math.hypot(x2-x,y2-y);
+
+  c.rotate(Math.atan2(y2-y,x2-x));
+  r(0,-3,d,7,"#574a4a");
+
+  for(let n=0;n<d;n+=5){
+   r(n,-2,Math.min(4,d-n),5,"#d8b384");
+  }
+
+  c.restore();
+ }
+
+ bridge(58,59,97,89);
+ bridge(150,87,192,53);
+
+ // ISLAS
+ function island(x,y,w,h,grass,light,rock){
+  for(let j=0;j<38;j+=2){
+   const half=w*.46*(1-j/39);
+   const shift=Math.sin(j*.12)*3;
+
+   r(x-half+shift,y+h*.20+j,half*2,2,rock);
+   r(x-half+shift+2,y+h*.20+j,half*.75,1,"#6e8492");
+
+   if(j%6===0){
+    r(x+shift,y+h*.20+j,half*.55,1,"#9aafb1");
+   }
+  }
+
+  for(let j=-h/2;j<h/2;j+=2){
+   const half=w/2*Math.sqrt(Math.max(0,1-(j/(h/2))**2));
+
+   r(x-half,y+j,half*2,2,grass);
+   r(x-half+2,y+j,Math.max(0,half*2-4),1,j%4===0?light:grass);
+  }
+
+  for(let n=0;n<45;n++){
+   const xx=(n*17%Math.round(w))-w/2;
+   const yy=(n*13%Math.round(h))-h/2;
+
+   if((xx/(w/2))**2+(yy/(h/2))**2<.75){
+    r(x+xx,y+yy,2,1,n%3?light:rock);
+   }
+  }
+ }
+
+ // ARBOLES
+ function tree(x,y,leaves){
+  r(x-1,y-5,3,11,"#735b49");
+  r(x-8,y-9,16,6,leaves[0]);
+  r(x-6,y-15,12,8,leaves[0]);
+  r(x-3,y-18,9,9,leaves[1]);
+  r(x-5,y-13,5,5,leaves[1]);
+ }
+
+ // CRISTALES
+ function gem(x,y){
+  r(x-4,y,9,2,"#4a7086");
+  r(x-2,y-8,5,8,"#539ece");
+  r(x-1,y-11,3,3,"#b5f7ff");
+  r(x-1,y-7,2,6,"#e2ffff");
+ }
+
+ island(39,49,69,40,"#6ca17b","#9bca8c","#3d566d");
+
+ for(let n=0;n<4;n++){
+  tree(18+n*13,39+n%2*4,["#39745d","#8cba7c"]);
+ }
+
+ gem(48,57);
+ gem(58,58);
+
+ // ISLA ASTRAL
+ island(201,45,68,42,"#9385b7","#c3add6","#4f486a");
+
+ for(let n=0;n<3;n++){
+  tree(179+n*13,33,["#65548b","#c89fda"]);
+ }
+
+ r(194,41,5,18,"#b3b0d4");
+ r(208,41,5,18,"#b3b0d4");
+ r(194,37,19,5,"#d4bbef");
+ r(199,42,9,15,"#524687");
+ r(202,44,3,10,"#c3a4ff");
+ r(205,49,2,3,"#e8dbff");
+
+ // ISLA PRINCIPAL
+ island(121,92,100,53,"#5e9f68","#a2cf89","#344e65");
+
+ for(let n=0;n<6;n++){
+  tree(83+n*15,77+(n%2)*3,["#32705c","#80ba7b"]);
+ }
+
+ for(let j=0;j<32;j+=2){
+  r(117+Math.sin(j*.15)*3,80+j,7,2,"#d5c094");
+ }
+
+ gem(140,92);
+ gem(145,103);
+ gem(151,93);
+
+ // REFUGIO
+ r(91,94,16,10,"#486781");
+ r(91,91,16,4,"#86aecb");
+ r(94,87,10,5,"#86aecb");
+ r(97,98,4,6,"#263c5b");
+
+ // EXPLORADOR
+ r(120,96,6,3,"#47648a");
+ r(121,99,4,4,"#f1c49c");
+ r(124,100,1,1,"#26344b");
+ r(120,103,6,3,"#72dfd5");
+ r(120,106,6,5,"#577fa5");
+ r(120,111,2,3,"#253c59");
+ r(124,111,2,3,"#253c59");
+
+ for(let n=0;n<18;n++){
+  r((n*37+11)%240,(n*19+9)%150,1,1,"#f2edcb");
+ }
+
+ // FAVORITOS Y BUSCADOR
+ const heart=document.getElementById("fragmentedHeart");
+ const search=document.getElementById("search");
+ const favorites=document.getElementById("favorites");
+ const empty=document.getElementById("empty");
+
+ let saved=false;
+
+ try{
+  saved=localStorage.getItem("nexusFragmentedFavorite")==="yes";
+ }catch(e){}
+
+ const norm=s=>s.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"");
+
+ function refreshFragmented(){
+
+  const query=norm(search.value.trim());
+
+  const onlyFav=favorites.getAttribute("aria-pressed")==="true";
+
+  card.hidden=!(norm("fragmented sky islas flotantes exploración aventura aventuras pixel art dimensiones construcción").includes(query)&&(!onlyFav||saved));
+
+  heart.textContent=saved?"♥":"♡";
+
+  heart.setAttribute("aria-pressed",String(saved));
+
+  heart.setAttribute("aria-label",saved?"Eliminar Fragmented Sky de favoritos":"Añadir Fragmented Sky a favoritos");
+
+  if(empty){
+
+   const all=[...games.querySelectorAll(".game")];
+
+   empty.hidden=all.some(g=>!g.hidden);
+
+   const hasFav=all.some(g=>g.querySelector(".heart")?.getAttribute("aria-pressed")==="true");
+
+   empty.textContent=onlyFav&&!hasFav?"Todavía no tienes juegos favoritos.":"No se encontraron juegos.";
+  }
+ }
+
+ heart.addEventListener("click",()=>{
+  saved=!saved;
+
+  try{
+   localStorage.setItem("nexusFragmentedFavorite",saved?"yes":"no");
+  }catch(e){}
+
+  refreshFragmented();
+ });
+
+ search.addEventListener("input",refreshFragmented);
+
+ for(const id of ["all","favorites","navFavorites","heart","starHeart","kingdomHeart"]){
+  document.getElementById(id)?.addEventListener("click",refreshFragmented);
+ }
+
+ refreshFragmented();
+
+})();
+</script>
