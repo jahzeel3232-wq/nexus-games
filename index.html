@@ -844,3 +844,400 @@ refresh();
 
 </body>
 </html>
+
+<script>
+(() => {
+
+ if(document.getElementById("starCard"))return;
+
+ const games=document.querySelector(".games");
+
+ if(!games)return;
+
+ // CREAR TARJETA DEL JUEGO
+
+ const starCard=document.createElement("article");
+
+ starCard.className="game";
+
+ starCard.id="starCard";
+
+ starCard.innerHTML=`
+
+  <div class="cover">
+
+   <canvas
+    id="starCover"
+    width="480"
+    height="300"
+    role="img"
+    aria-label="Portada de Star Drift">
+   </canvas>
+
+  </div>
+
+  <div class="game-info">
+
+   <div class="game-title">
+
+    <h3>Star Drift</h3>
+
+    <button
+     id="starHeart"
+     class="heart"
+     type="button"
+     aria-label="Añadir Star Drift a favoritos"
+     aria-pressed="false">
+
+     ♡
+
+    </button>
+
+   </div>
+
+   <p class="tags">
+    Aventura espacial · Pixel art
+   </p>
+
+   <p class="info">
+    6 planetas, 5 naves, jefes, misiones y tienda.
+    Computadora y celular.
+   </p>
+
+   <a class="play"
+      href="./STAR-DRIFT/index.html">
+
+     Jugar →
+
+   </a>
+
+  </div>
+
+ `;
+
+ games.append(starCard);
+
+ // DISEÑAR PORTADA PIXEL ART
+
+ const c=document.getElementById("starCover");
+
+ const x=c.getContext("2d");
+
+ function r(a,b,w,h,color){
+
+  x.fillStyle=color;
+
+  x.fillRect(a,b,w,h);
+
+ }
+
+ // FONDO ESPACIAL
+
+ r(0,0,480,300,"#0b142b");
+
+ for(let i=0;i<65;i++){
+
+  const size=1+i%3;
+
+  r(
+
+   (i*73+17)%480,
+
+   (i*97+11)%300,
+
+   size,
+
+   size,
+
+   i%3===0?"#d3e5ff":"#6d86b5"
+
+  );
+
+ }
+
+ // PLANETA
+
+ function disk(a,b,radius,color){
+
+  for(let j=-radius;j<=radius;j+=4){
+
+   const n=Math.floor(
+
+    Math.sqrt(radius*radius-j*j)/4
+
+   )*4;
+
+   r(a-n,b+j,n*2,4,color);
+
+  }
+
+ }
+
+ disk(370,78,70,"#514178");
+
+ disk(358,66,58,"#9b86c7");
+
+ for(const [a,b] of [
+
+  [320,45],
+
+  [310,68],
+
+  [318,91]
+
+ ]){
+
+  r(a,b,75,5,"#6f5b9e");
+
+ }
+
+ // ASTEROIDES
+
+ for(const [a,b,w] of [
+
+  [35,57,40],
+
+  [122,17,25],
+
+  [388,198,35],
+
+  [65,224,47],
+
+  [261,116,26]
+
+ ]){
+
+  r(a+w*.15,b,w*.7,w,"#65738b");
+
+  r(a,b+w*.2,w,w*.6,"#65738b");
+
+  r(a+w*.2,b+w*.2,w*.3,w*.17,"#b2b9cf");
+
+  r(a+w*.5,b+w*.6,w*.25,w*.17,"#3b435c");
+
+ }
+
+ // CRISTALES
+
+ for(const [a,b] of [
+
+  [140,115],
+
+  [320,158],
+
+  [220,48]
+
+ ]){
+
+  r(a+5,b,10,23,"#6ef0d7");
+
+  r(a,b+5,20,13,"#6ef0d7");
+
+  r(a+7,b+4,5,10,"#e5fff7");
+
+ }
+
+ // NAVE DE LA PORTADA
+
+ const shape=[
+
+  "...LL...",
+
+  "..LCCL..",
+
+  "..LCCL..",
+
+  ".LLCCLL.",
+
+  "LLBBBBLL",
+
+  "LBBBBBBL",
+
+  "BBLBBLBB",
+
+  "..BBBB..",
+
+  "..L..L.."
+
+ ];
+
+ const colors={
+
+  L:"#d2e6ff",
+
+  B:"#68a7f4",
+
+  C:"#5ef0e7"
+
+ };
+
+ shape.forEach((row,j)=>{
+
+  [...row].forEach((p,i)=>{
+
+   if(colors[p]){
+
+    r(
+
+     204+i*9,
+
+     166+j*9,
+
+     9,9,
+
+     colors[p]
+
+    );
+
+   }
+
+  });
+
+ });
+
+ r(230,246,20,15,"#ffb65c");
+
+ r(235,261,10,14,"#ffe6ae");
+
+ // SISTEMA DE FAVORITOS Y BÚSQUEDA
+
+ const starHeart=document.getElementById("starHeart");
+
+ const search=document.getElementById("search");
+
+ const empty=document.getElementById("empty");
+
+ const pixelCard=document.getElementById("pixelCard");
+
+ const favButton=document.getElementById("favorites");
+
+ let isFavorite=false;
+
+ try{
+
+  isFavorite=
+
+   localStorage.getItem("nexusStarFavorite")==="yes";
+
+ }catch(e){}
+
+ function refreshStar(){
+
+  const query=search.value.trim().toLowerCase();
+
+  const matches=
+
+   "star drift aventura espacial naves misiones jefes pixel art planetas"
+
+   .includes(query);
+
+  const onlyFavorites=
+
+   favButton.getAttribute("aria-pressed")==="true";
+
+  starCard.hidden=!(
+
+   matches&&(!onlyFavorites||isFavorite)
+
+  );
+
+  starHeart.textContent=isFavorite?"♥":"♡";
+
+  starHeart.setAttribute(
+
+   "aria-pressed",
+
+   String(isFavorite)
+
+  );
+
+  starHeart.setAttribute(
+
+   "aria-label",
+
+   (isFavorite?"Eliminar":"Añadir")+
+
+   " Star Drift "+
+
+   (isFavorite?"de":"a")+
+
+   " favoritos"
+
+  );
+
+  if(empty){
+
+   empty.hidden=!(
+
+    starCard.hidden&&
+
+    (!pixelCard||pixelCard.hidden)
+
+   );
+
+   if(!empty.hidden){
+
+    const pixelFavorite=
+
+     document.getElementById("heart")
+
+      ?.getAttribute("aria-pressed")==="true";
+
+    empty.textContent=
+
+     onlyFavorites&&!isFavorite&&!pixelFavorite?
+
+     "Todavía no tienes juegos favoritos.":
+
+     "No se encontraron juegos.";
+
+   }
+
+  }
+
+ }
+
+ starHeart.addEventListener("click",()=>{
+
+  isFavorite=!isFavorite;
+
+  try{
+
+   localStorage.setItem(
+
+    "nexusStarFavorite",
+
+    isFavorite?"yes":"no"
+
+   );
+
+  }catch(e){}
+
+  refreshStar();
+
+ });
+
+ search.addEventListener("input",refreshStar);
+
+ for(const id of [
+
+  "all",
+
+  "favorites",
+
+  "navFavorites",
+
+  "heart"
+
+ ]){
+
+  document.getElementById(id)
+
+   ?.addEventListener("click",refreshStar);
+
+ }
+
+ refreshStar();
+
+})();
+</script>

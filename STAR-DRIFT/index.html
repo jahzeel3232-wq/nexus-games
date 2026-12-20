@@ -1,0 +1,4516 @@
+
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>STAR DRIFT | NEXUS GAMES</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#090e1c;color:#edf3ff;font:15px system-ui,Arial;text-align:center}
+header{padding:14px;background:#121b31;border-bottom:1px solid #314369}
+header a{float:left;color:#98b6ff;text-decoration:none}
+h1{margin:0;color:#a8cdff;letter-spacing:4px;font-size:24px}
+main{max-width:980px;margin:16px auto;padding:0 10px}
+.hud{display:flex;justify-content:space-around;gap:8px;flex-wrap:wrap;background:#17243a;padding:10px;border-radius:9px;color:#bfe9fd;font-weight:bold}
+canvas{display:block;width:100%;height:auto;margin:10px 0;background:#080d21;border:1px solid #34486f;border-radius:10px;image-rendering:pixelated}
+.panel{background:#151f34;border:1px solid #314369;border-radius:10px;padding:15px}
+button,select{background:#253957;color:white;border:1px solid #4a6695;border-radius:8px;padding:11px 15px;font:inherit;font-weight:bold;cursor:pointer;touch-action:manipulation}
+button:hover{background:#3c5786}
+button:disabled{opacity:.45;cursor:default}
+#start{background:#83c9ff;color:#101a2c}
+.row{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;margin:12px 0}
+.touch{display:flex;justify-content:space-between;gap:8px;margin:10px 0;user-select:none;touch-action:none}
+.touch div{display:flex;gap:6px}
+.touch button{min-width:48px;min-height:48px;touch-action:none;font-size:20px;padding:6px 12px}
+.touch button.active{background:#83c9ff;color:#101a2c}
+p{color:#aebed8;margin:8px 0}
+[hidden]{display:none!important}
+@media(max-width:500px){
+ header a{float:none;display:block;margin-bottom:4px}
+ h1{font-size:20px}
+ .hud{font-size:12px}
+ .touch button{min-width:44px}
+}
+</style>
+</head>
+<body>
+
+<header>
+<a href="../index.html">← NEXUS GAMES</a>
+<h1>STAR DRIFT</h1>
+</header>
+
+<main>
+
+<div class="hud">
+<span id="world">SECTOR 1</span>
+<span>ENERGÍA: <b id="life">3</b></span>
+<span>CRISTALES: <b id="crystals">0</b></span>
+<span>TIEMPO: <b id="clock">0</b></span>
+</div>
+
+<canvas id="space" width="960" height="540"></canvas>
+
+<div class="touch" id="touch" hidden>
+<div>
+<button data-key="left" aria-label="Izquierda">←</button>
+<button data-key="right" aria-label="Derecha">→</button>
+</div>
+<div>
+<button data-key="up" aria-label="Arriba">↑</button>
+<button data-key="down" aria-label="Abajo">↓</button>
+</div>
+</div>
+
+<div class="panel" id="menu">
+<h2 id="message">EXPLORA LA GALAXIA</h2>
+<p>Esquiva asteroides y recoge cristales hasta llegar al siguiente planeta.</p>
+
+<div class="row">
+<select id="sector" aria-label="Seleccionar sector"></select>
+<button id="start">JUGAR</button>
+</div>
+
+<p>Créditos: <b id="wallet">0</b> · Mejor marca: <b id="best">0</b> cristales</p>
+
+<div class="row">
+<button id="speed">Mejorar motor</button>
+<button id="shield">Mejorar escudo</button>
+</div>
+
+<p id="notice" role="status"></p>
+</div>
+
+<div class="row" id="playControls" hidden>
+<button id="pause">PAUSA</button>
+<button id="back">MENÚ</button>
+</div>
+
+<p>Teclado: flechas o WASD · P: pausa · R: reiniciar.</p>
+
+</main>
+
+<script>
+
+const canvas=document.getElementById("space");
+const ctx=canvas.getContext("2d");
+
+const W=canvas.width;
+const H=canvas.height;
+const $=id=>document.getElementById(id);
+
+// SECTORES ESPACIALES
+
+const sectors=[
+ {
+  name:"Órbita de Asteria",
+  duration:25,
+  color:"#638dcb",
+  rock:"#7084a3",
+  rate:1.05
+ },
+ {
+  name:"Anillos de Nyx",
+  duration:35,
+  color:"#a278bc",
+  rock:"#9c83b6",
+  rate:.75
+ },
+ {
+  name:"Nebulosa de Solara",
+  duration:45,
+  color:"#dc9b69",
+  rock:"#ab846e",
+  rate:.52
+ }
+];
+
+// GUARDADO AUTOMÁTICO
+
+let profile={
+ wallet:0,
+ unlocked:0,
+ speed:0,
+ shield:0,
+ best:[0,0,0]
+};
+
+try{
+ const s=JSON.parse(localStorage.getItem("starDrift.v1"));
+
+ if(s&&Number.isInteger(s.wallet)&&s.wallet>=0){
+  profile={
+   wallet:s.wallet,
+   unlocked:Math.max(0,Math.min(2,Number(s.unlocked)||0)),
+   speed:Math.max(0,Math.min(3,Number(s.speed)||0)),
+   shield:Math.max(0,Math.min(3,Number(s.shield)||0)),
+   best:Array.isArray(s.best)?s.best.slice(0,3):[0,0,0]
+  };
+ }
+}catch(e){}
+
+function save(){
+ try{
+  localStorage.setItem("starDrift.v1",JSON.stringify(profile));
+ }catch(e){}
+}
+
+// VARIABLES PRINCIPALES
+
+let state="menu";
+let sector=0;
+let ship={x:480,y:420,w:32,h:36};
+let life=3;
+let crystals=0;
+let elapsed=0;
+let spawn=0;
+let gemSpawn=0;
+let inv=0;
+let rocks=[];
+let gems=[];
+
+const keys=new Set();
+const touchKeys=new Set();
+
+const stars=Array.from({length:95},(_,i)=>({
+ x:(i*173+41)%W,
+ y:(i*97+31)%H,
+ size:1+i%3
+}));
+
+let last=0;
+let visual=0;
+
+const cost=[8,15,24];
+
+// MENÚ Y MEJORAS
+
+function updateMenu(){
+
+ $("wallet").textContent=profile.wallet;
+ $("best").textContent=profile.best[sector]||0;
+ $("sector").innerHTML="";
+
+ sectors.forEach((s,i)=>{
+  const opt=document.createElement("option");
+
+  opt.value=i;
+  opt.textContent=(i+1)+" · "+s.name+(i>profile.unlocked?" 🔒":"");
+  opt.disabled=i>profile.unlocked;
+
+  $("sector").append(opt);
+ });
+
+ $("sector").value=sector;
+
+ for(const key of ["speed","shield"]){
+
+  const n=profile[key];
+  const b=$(key);
+
+  b.textContent=(key==="speed"?"Motor":"Escudo")+
+   " "+n+"/3"+
+   (n<3?" · "+cost[n]+" créditos":" · MÁXIMO");
+
+  b.disabled=n>=3||profile.wallet<cost[n];
+ }
+}
+
+function buy(key){
+
+ const n=profile[key];
+
+ if(n>=3||profile.wallet<cost[n])return;
+
+ profile.wallet-=cost[n];
+ profile[key]++;
+
+ save();
+ updateMenu();
+
+ $("notice").textContent="Mejora instalada.";
+}
+
+// INTERFAZ
+
+function hud(){
+
+ $("world").textContent=sectors[sector].name;
+ $("life").textContent=life;
+ $("crystals").textContent=crystals;
+
+ $("clock").textContent=
+ Math.max(0,Math.ceil(sectors[sector].duration-elapsed))+" s";
+}
+
+function screen(s,message){
+
+ state=s;
+
+ keys.clear();
+ touchKeys.clear();
+
+ const active=s==="playing"||s==="paused";
+
+ $("menu").hidden=active;
+ $("touch").hidden=s!=="playing";
+ $("playControls").hidden=!active;
+
+ $("pause").textContent=
+ s==="paused"?"CONTINUAR":"PAUSA";
+
+ if(!active){
+  $("message").textContent=message||"EXPLORA LA GALAXIA";
+  $("notice").textContent="";
+  updateMenu();
+ }
+
+ hud();
+}
+
+// INICIAR PARTIDA
+
+function start(){
+
+ ship={x:480,y:420,w:32,h:36};
+
+ life=3+profile.shield;
+ crystals=0;
+ elapsed=0;
+ spawn=.5;
+ gemSpawn=1;
+ inv=0;
+ rocks=[];
+ gems=[];
+
+ screen("playing");
+}
+
+// TERMINAR PARTIDA
+
+function finish(won){
+
+ profile.best[sector]=Math.max(
+  profile.best[sector]||0,
+  crystals
+ );
+
+ if(won){
+
+  profile.wallet+=5+sector*3;
+
+  profile.unlocked=Math.max(
+   profile.unlocked,
+   Math.min(2,sector+1)
+  );
+ }
+
+ save();
+
+ screen(
+  won?"win":"over",
+  won?"¡PLANETA ALCANZADO!":"MISIÓN TERMINADA"
+ );
+
+ $("notice").textContent=won?
+ "Sector completado · Recompensa recibida.":
+ "Puedes volver a intentarlo.";
+}
+
+// HERRAMIENTAS
+
+function rect(x,y,w,h,c){
+ ctx.fillStyle=c;
+ ctx.fillRect(Math.round(x),Math.round(y),w,h);
+}
+
+const down=k=>keys.has(k)||touchKeys.has(k);
+
+function hit(a,b){
+ return a.x<b.x+b.w&&
+ a.x+a.w>b.x&&
+ a.y<b.y+b.h&&
+ a.y+a.h>b.y;
+}
+
+// MOVIMIENTO Y COLISIONES
+
+function update(dt){
+
+ if(state!=="playing")return;
+
+ elapsed+=dt;
+ inv=Math.max(0,inv-dt);
+
+ const speed=270+profile.speed*35;
+
+ const dx=Number(down("right"))-Number(down("left"));
+ const dy=Number(down("down"))-Number(down("up"));
+
+ const norm=dx&&dy?Math.SQRT1_2:1;
+
+ ship.x=Math.max(
+  0,
+  Math.min(W-ship.w,ship.x+dx*speed*dt*norm)
+ );
+
+ ship.y=Math.max(
+  20,
+  Math.min(H-ship.h,ship.y+dy*speed*dt*norm)
+ );
+
+ spawn-=dt;
+ gemSpawn-=dt;
+
+ // ASTEROIDES
+
+ if(spawn<=0){
+
+  const size=28+Math.random()*32;
+
+  rocks.push({
+   x:Math.random()*(W-size),
+   y:-size,
+   w:size,
+   h:size,
+   v:130+sector*65+Math.random()*90
+  });
+
+  spawn=sectors[sector].rate;
+ }
+
+ // CRISTALES
+
+ if(gemSpawn<=0){
+
+  gems.push({
+   x:30+Math.random()*(W-60),
+   y:-20,
+   w:16,
+   h:20,
+   v:125+sector*30
+  });
+
+  gemSpawn=.95;
+ }
+
+ for(const a of rocks){
+
+  a.y+=a.v*dt;
+
+  if(!a.used&&inv===0&&hit(ship,a)){
+
+   a.used=true;
+   life--;
+   inv=1.2;
+
+   if(life<=0){
+    finish(false);
+    return;
+   }
+  }
+ }
+
+ for(const g of gems){
+
+  g.y+=g.v*dt;
+
+  if(!g.used&&hit(ship,g)){
+   g.used=true;
+   crystals++;
+   profile.wallet++;
+   save();
+  }
+ }
+
+ rocks=rocks.filter(a=>!a.used&&a.y<H+80);
+ gems=gems.filter(g=>!g.used&&g.y<H+30);
+
+ if(elapsed>=sectors[sector].duration){
+  finish(true);
+ }
+
+ hud();
+}
+
+// GRÁFICOS PIXEL ART
+
+function draw(){
+
+ const d=sectors[sector];
+
+ rect(0,0,W,H,"#080d21");
+
+ // ESTRELLAS ANIMADAS
+
+ for(const s of stars){
+
+  rect(
+   s.x,
+   (s.y+visual*22*s.size)%H,
+   s.size,
+   s.size,
+   s.size===3?"#b5caff":"#5a749c"
+  );
+ }
+
+ // PLANETA
+
+ ctx.fillStyle=d.color;
+ ctx.beginPath();
+ ctx.arc(790,112,88,0,Math.PI*2);
+ ctx.fill();
+
+ ctx.fillStyle="#18263f";
+ ctx.beginPath();
+ ctx.arc(816,87,81,0,Math.PI*2);
+ ctx.fill();
+
+ // ASTEROIDES
+
+ for(const a of rocks){
+
+  const x=a.x;
+  const y=a.y;
+  const w=a.w;
+
+  rect(x+w*.15,y,w*.7,w,d.rock);
+  rect(x,y+w*.2,w,w*.6,d.rock);
+  rect(x+w*.2,y+w*.15,w*.35,w*.18,"#d0c2ce");
+  rect(x+w*.55,y+w*.55,w*.22,w*.17,"#3f3f58");
+ }
+
+ // CRISTALES
+
+ for(const g of gems){
+
+  rect(g.x+4,g.y,g.w-8,g.h,"#79eddf");
+  rect(g.x,g.y+5,g.w,g.h-10,"#79eddf");
+  rect(g.x+5,g.y+4,4,8,"#e6fff7");
+ }
+
+ // NAVE ESPACIAL
+
+ const x=ship.x;
+ const y=ship.y;
+
+ if(inv<=0||Math.floor(inv*14)%2===0){
+
+  rect(x+12,y,8,28,"#b2d4ff");
+  rect(x+8,y+12,16,20,"#779cd8");
+  rect(x,y+22,32,9,"#4e77b8");
+  rect(x+12,y+8,8,9,"#66e6e0");
+
+  // MOTOR ANIMADO
+
+  rect(
+   x+10,
+   y+32,
+   12,
+   5+Math.sin(visual*28)*4,
+   "#ffb76b"
+  );
+ }
+
+ // PANTALLAS DEL JUEGO
+
+ if(state!=="playing"){
+
+  rect(0,0,W,H,"rgba(5,9,20,.46)");
+
+  ctx.fillStyle="#d6e8ff";
+  ctx.textAlign="center";
+  ctx.font="bold 48px system-ui";
+
+  ctx.fillText(
+   state==="paused"?"PAUSA":
+   state==="win"?"¡MISIÓN COMPLETADA!":
+   state==="over"?"VUELVE A INTENTAR":
+   "STAR DRIFT",
+   W/2,
+   250
+  );
+
+  ctx.font="20px system-ui";
+
+  ctx.fillText(
+   state==="paused"?"Pulsa continuar":sectors[sector].name,
+   W/2,
+   289
+  );
+ }
+}
+
+// BUCLE PRINCIPAL
+
+function loop(now){
+
+ const dt=last?Math.min((now-last)/1000,.05):0;
+
+ last=now;
+
+ if(!document.hidden){
+
+  if(state!=="paused")visual+=dt;
+
+  update(dt);
+  draw();
+ }
+
+ requestAnimationFrame(loop);
+}
+
+// CONTROLES DE TECLADO
+
+const map={
+ ArrowLeft:"left",
+ a:"left",
+ ArrowRight:"right",
+ d:"right",
+ ArrowUp:"up",
+ w:"up",
+ ArrowDown:"down",
+ s:"down"
+};
+
+function togglePause(){
+
+ if(state==="playing"){
+  screen("paused");
+ }else if(state==="paused"){
+  screen("playing");
+ }
+}
+
+window.addEventListener("keydown",e=>{
+
+ const k=map[e.key]||map[e.key.toLowerCase()];
+
+ if(k){
+
+  e.preventDefault();
+
+  if(state==="playing"){
+   keys.add(k);
+  }
+ }
+
+ if(!e.repeat&&e.key.toLowerCase()==="p"){
+  togglePause();
+ }
+
+ if(
+  !e.repeat&&
+  e.key.toLowerCase()==="r"&&
+  ["playing","paused","over","win"].includes(state)
+ ){
+  start();
+ }
+});
+
+window.addEventListener("keyup",e=>{
+ keys.delete(map[e.key]||map[e.key.toLowerCase()]);
+});
+
+window.addEventListener("blur",()=>{
+ keys.clear();
+ touchKeys.clear();
+});
+
+// CONTROLES PARA CELULAR
+
+for(const b of document.querySelectorAll("[data-key]")){
+
+ const k=b.dataset.key;
+
+ b.addEventListener("pointerdown",e=>{
+
+  e.preventDefault();
+  b.setPointerCapture?.(e.pointerId);
+
+  touchKeys.add(k);
+  b.classList.add("active");
+ });
+
+ const end=()=>{
+  touchKeys.delete(k);
+  b.classList.remove("active");
+ };
+
+ for(const event of ["pointerup","pointercancel","lostpointercapture"]){
+  b.addEventListener(event,end);
+ }
+}
+
+// BOTONES DEL MENÚ
+
+$("start").addEventListener("click",start);
+
+$("sector").addEventListener("change",()=>{
+ sector=Number($("sector").value);
+ updateMenu();
+ hud();
+});
+
+$("speed").addEventListener("click",()=>buy("speed"));
+$("shield").addEventListener("click",()=>buy("shield"));
+$("pause").addEventListener("click",togglePause);
+$("back").addEventListener("click",()=>screen("menu"));
+
+screen("menu");
+requestAnimationFrame(loop);
+
+</script>
+</body>
+</html>
+
+<script>
+(() => {
+ if(window.starDriftAB)return;
+ window.starDriftAB=true;
+
+ const ships=[
+  {
+   name:"EXPLORADOR",
+   speed:270,
+   hp:3,
+   color:"#68a7f4",
+   light:"#d2e6ff",
+   engine:"#ffb65c",
+   desc:"Equilibrado",
+   sprite:[
+    "...LL...",
+    "..LCCL..",
+    "..LCCL..",
+    ".LLCCLL.",
+    "LLBBBBLL",
+    "LBBBBBBL",
+    "BBLBBLBB",
+    "..BBBB..",
+    "..L..L.."
+   ]
+  },
+  {
+   name:"COMETA",
+   speed:340,
+   hp:2,
+   color:"#b06cf1",
+   light:"#ecd0ff",
+   engine:"#ff91df",
+   desc:"Más velocidad",
+   sprite:[
+    "...LL...",
+    "...CC...",
+    "..LCCL..",
+    "..LBBL..",
+    ".LLBBLL.",
+    "LLBBBBLL",
+    "LBBBBBBL",
+    "B..BB..B",
+    "...LL..."
+   ]
+  },
+  {
+   name:"TITÁN",
+   speed:220,
+   hp:5,
+   color:"#58bfa0",
+   light:"#c3f6df",
+   engine:"#6ce6ff",
+   desc:"Más resistencia",
+   sprite:[
+    "..LLLL..",
+    ".LCCCCL.",
+    ".LCCCCL.",
+    "LLBBBBLL",
+    "LBBBBBBL",
+    "LBBBBBBL",
+    "LLBBBBLL",
+    ".BBLLBB.",
+    ".LL..LL."
+   ]
+  }
+ ];
+
+ // GUARDAR NAVE SELECCIONADA
+
+let choice=0;
+
+window.sdFleet={
+ ships,
+
+ get selected(){
+  return choice;
+ },
+
+ select(i){
+
+  if(!ships[i])return;
+
+  choice=i;
+
+  try{
+
+   localStorage.setItem(
+    "starDrift.ship",
+    String(i)
+   );
+
+  }catch(e){}
+
+  syncShips();
+
+ }
+};
+
+ try{
+  const saved=Number(
+   localStorage.getItem("starDrift.ship")
+  );
+
+  if(Number.isInteger(saved)&&ships[saved]){
+   choice=saved;
+  }
+ }catch(e){}
+
+ // DISEÑO DEL MENÚ
+
+ const style=document.createElement("style");
+
+ style.textContent=
+ ".sd-ships{display:flex;gap:10px;justify-content:center;flex-wrap:wrap;margin:15px auto}"+
+ ".sd-ships button{width:152px;display:flex;align-items:center;flex-direction:column;gap:5px;padding:10px;font-size:13px}"+
+ ".sd-ships button[aria-pressed=true]{border:2px solid #83dfff;background:#263d59}"+
+ ".sd-ships canvas{width:64px;height:64px;margin:0;background:#0b1426;border:0}"+
+ ".sd-ships small{font-size:12px;color:#b9cce5}";
+
+ document.head.appendChild(style);
+
+ // DIBUJAR NAVES PIXEL ART
+
+ function sprite(target,model,x,y,size){
+
+  const colors={
+   L:model.light,
+   B:model.color,
+   C:"#5ef0e7"
+  };
+
+  model.sprite.forEach((row,j)=>{
+
+   [...row].forEach((p,i)=>{
+
+    if(colors[p]){
+
+     target.fillStyle=colors[p];
+
+     target.fillRect(
+      Math.round(x+i*size),
+      Math.round(y+j*size),
+      Math.ceil(size),
+      Math.ceil(size)
+     );
+
+    }
+
+   });
+
+  });
+
+ }
+
+ // SELECTOR DE NAVES
+
+ const title=document.createElement("h3");
+
+ title.textContent="ELIGE TU NAVE";
+
+ const list=document.createElement("div");
+
+ list.className="sd-ships";
+
+ const buttons=[];
+
+ ships.forEach((model,i)=>{
+
+  const b=document.createElement("button");
+
+  b.type="button";
+
+  const icon=document.createElement("canvas");
+
+  icon.width=64;
+  icon.height=64;
+
+  sprite(
+   icon.getContext("2d"),
+   model,12,9,5
+  );
+
+  const name=document.createElement("strong");
+
+  name.textContent=model.name;
+
+  const stats=document.createElement("small");
+
+  stats.textContent=
+   model.hp+" energía · "+
+   model.speed+" velocidad";
+
+  const desc=document.createElement("small");
+
+  desc.textContent=model.desc;
+
+  b.append(icon,name,desc,stats);
+
+  b.addEventListener("click",()=>{
+
+   choice=i;
+
+   try{
+    localStorage.setItem(
+     "starDrift.ship",
+     String(i)
+    );
+   }catch(e){}
+
+   syncShips();
+
+   if(state==="menu"){
+
+    life=model.hp+profile.shield;
+
+    hud();
+
+   }
+
+  });
+
+  buttons.push(b);
+
+  list.appendChild(b);
+
+ });
+
+ $("menu").append(title,list);
+
+ function syncShips(){
+
+  buttons.forEach((b,i)=>{
+
+   b.setAttribute(
+    "aria-pressed",
+    String(i===choice)
+   );
+
+  });
+
+ }
+
+ syncShips();
+
+ // ENERGÍA DE CADA NAVE
+
+ const oldStart=start;
+
+ start=function(){
+
+  oldStart();
+
+  life=ships[choice].hp+profile.shield;
+
+  hud();
+
+ };
+
+ // VELOCIDAD DE CADA NAVE
+
+ const oldUpdate=update;
+
+ update=function(dt){
+
+  if(state!=="playing")return;
+
+  const speed=
+   ships[choice].speed+profile.speed*35;
+
+  const dx=
+   Number(down("right"))-
+   Number(down("left"));
+
+  const dy=
+   Number(down("down"))-
+   Number(down("up"));
+
+  const norm=dx&&dy?Math.SQRT1_2:1;
+
+  ship.x=Math.max(
+   0,
+   Math.min(
+    W-ship.w,
+    ship.x+dx*speed*dt*norm
+   )
+  );
+
+  ship.y=Math.max(
+   20,
+   Math.min(
+    H-ship.h,
+    ship.y+dy*speed*dt*norm
+   )
+  );
+
+  const k=[...keys];
+
+  const t=[...touchKeys];
+
+  keys.clear();
+
+  touchKeys.clear();
+
+  oldUpdate(dt);
+
+  if(state==="playing"){
+
+   k.forEach(v=>keys.add(v));
+
+   t.forEach(v=>touchKeys.add(v));
+
+  }
+
+ };
+
+ // COLORES DE LOS SECTORES
+
+ const palette=[
+  ["#081328","#203a66","#768ec6","#3b5c99"],
+  ["#170d2b","#4e2665","#b78fdf","#775199"],
+  ["#251018","#66303a","#eead7b","#ad614d"]
+ ];
+
+ function disk(x,y,r,c){
+
+  for(let j=-r;j<=r;j+=4){
+
+   const n=Math.floor(
+    Math.sqrt(Math.max(0,r*r-j*j))/4
+   )*4;
+
+   if(n>0){
+
+    rect(x-n,y+j,n*2,4,c);
+
+   }
+
+  }
+
+ }
+
+ // TEXTURA DE ASTEROIDES
+
+ const rockSprite=[
+  "..1111..",
+  ".122221.",
+  "12222221",
+  "12233221",
+  "12233221",
+  "12222231",
+  ".122231.",
+  "..1111.."
+ ];
+
+ // NUEVOS GRÁFICOS
+
+ draw=function(){
+
+ const d=palette[sector]||window.sdExtraPalettes[sector-3];
+
+  rect(0,0,W,H,d[0]);
+
+  // NEBULOSAS
+
+  for(let i=0;i<30;i++){
+
+   const x=i*43%W;
+
+   const y=(i*83+visual*8)%H;
+
+   ctx.globalAlpha=.11;
+
+   rect(x,y,110,26,d[1]);
+
+   ctx.globalAlpha=1;
+
+  }
+
+  // ESTRELLAS ANIMADAS
+
+  for(const s of stars){
+
+   const y=(s.y+visual*22*s.size)%H;
+
+   rect(
+    s.x,y,s.size,s.size,
+    s.size===3?"#ecf4ff":"#7586b5"
+   );
+
+  }
+
+  // PLANETAS PIXELADOS
+
+  disk(786,117,88,d[3]);
+
+  disk(774,105,72,d[2]);
+
+  for(let i=0;i<5;i++){
+
+   const y=70+i*21;
+
+   const span=Math.floor(
+    Math.sqrt(72*72-(y-105)*(y-105))/4
+   )*4;
+
+   rect(774-span,y,span*2,4,d[3]);
+
+  }
+
+  // ANILLOS DEL SEGUNDO PLANETA
+
+  if(sector===1){
+
+   ctx.save();
+
+   ctx.translate(786,117);
+
+   ctx.rotate(-.32);
+
+   ctx.strokeStyle="#cbb5e6";
+
+   ctx.lineWidth=6;
+
+   ctx.beginPath();
+
+   ctx.ellipse(
+    0,0,121,23,0,0,Math.PI*2
+   );
+
+   ctx.stroke();
+
+   ctx.restore();
+
+  }
+
+  // LUNA
+
+  disk(123,110,25,d[3]);
+
+  disk(117,104,17,d[2]);
+
+  // ASTEROIDES CON TEXTURAS
+
+  for(const a of rocks){
+
+   const size=a.w/8;
+
+   const colors={
+    1:"#373e59",
+    2:sectors[sector].rock,
+    3:"#b7bbcb"
+   };
+
+   rockSprite.forEach((row,j)=>{
+
+    [...row].forEach((p,i)=>{
+
+     if(colors[p]){
+
+      rect(
+       a.x+i*size,
+       a.y+j*size,
+       Math.ceil(size),
+       Math.ceil(size),
+       colors[p]
+      );
+
+     }
+
+    });
+
+   });
+
+  }
+
+  // CRISTALES CON BRILLO
+
+  for(const g of gems){
+
+   const glow=
+    2+Math.sin(visual*6+g.x)*2;
+
+   ctx.globalAlpha=.20;
+
+   rect(
+    g.x-glow,
+    g.y-glow,
+    g.w+glow*2,
+    g.h+glow*2,
+    "#78fff0"
+   );
+
+   ctx.globalAlpha=1;
+
+   rect(g.x+4,g.y,g.w-8,g.h,"#42cbbd");
+
+   rect(g.x,g.y+5,g.w,g.h-10,"#7afde4");
+
+   rect(g.x+5,g.y+3,4,10,"#e5fff8");
+
+  }
+
+  // NAVE Y MOTOR ANIMADO
+
+  const m=ships[choice];
+
+  const x=ship.x;
+
+  const y=ship.y;
+
+  if(inv<=0||Math.floor(inv*14)%2===0){
+
+   for(let i=0;i<6;i++){
+
+    const t=(visual*35+i*4)%23;
+
+    ctx.globalAlpha=1-t/26;
+
+    rect(
+     x+12+(i%3)*3,
+     y+35+t,
+     3,5,m.engine
+    );
+
+   }
+
+   ctx.globalAlpha=1;
+
+   rect(
+    x+10,y+34,12,
+    5+Math.sin(visual*32)*3,
+    m.engine
+   );
+
+   rect(x+13,y+34,6,4,"#fff3cd");
+
+   sprite(ctx,m,x,y,4);
+
+  }
+
+  // PANTALLAS
+
+  if(state!=="playing"){
+
+   rect(0,0,W,H,"rgba(5,9,20,.50)");
+
+   ctx.fillStyle="#e4eeff";
+
+   ctx.textAlign="center";
+
+   ctx.font="bold 48px system-ui";
+
+   ctx.fillText(
+    state==="paused"?"PAUSA":
+    state==="win"?"¡MISIÓN COMPLETADA!":
+    state==="over"?"VUELVE A INTENTAR":
+    "STAR DRIFT",
+    W/2,250
+   );
+
+   ctx.font="20px system-ui";
+
+   ctx.fillText(
+    state==="paused"?"Pulsa continuar":
+    sectors[sector].name,
+    W/2,289
+   );
+
+  }
+
+ };
+
+ if(state==="menu"){
+
+  life=ships[choice].hp+profile.shield;
+
+  hud();
+
+ }
+
+})();
+</script>
+
+<script>
+(() => {
+
+ if(window.sdCombat)return;
+ window.sdCombat=true;
+
+ let drones=[],beams=[],waves=[];
+
+ let boss=null;
+ let fire=false;
+ let fireCD=0;
+ let enemyCD=1.5;
+ let defeated=0;
+
+ // JEFES FINALES
+
+ const guards=[
+  {
+   name:"GUARDIÁN ASTERIA",
+   hp:12,
+   color:"#759dcb"
+  },
+  {
+   name:"NÚCLEO NYX",
+   hp:18,
+   color:"#bc86ed"
+  },
+  {
+   name:"CENTINELA SOLARA",
+   hp:24,
+   color:"#ef9e67"
+  }
+ ];
+
+ // BOTÓN PARA CELULAR
+
+ const fireButton=document.createElement("button");
+
+ fireButton.textContent="⚡";
+
+ fireButton.setAttribute(
+  "aria-label",
+  "Disparo de energía"
+ );
+
+ $("touch").append(fireButton);
+
+ const info=document.createElement("p");
+
+ info.textContent=
+ "ESPACIO / ⚡: disparar · Derrota al guardián para desbloquear el siguiente sector.";
+
+ $("playControls").after(info);
+
+ // CONTROLES DE DISPARO
+
+ window.addEventListener("keydown",e=>{
+
+  if(e.code==="Space"&&state==="playing"){
+
+   e.preventDefault();
+
+   fire=true;
+
+  }
+
+ });
+
+ window.addEventListener("keyup",e=>{
+
+  if(e.code==="Space")fire=false;
+
+ });
+
+ window.addEventListener(
+  "blur",
+  ()=>fire=false
+ );
+
+ fireButton.addEventListener("pointerdown",e=>{
+
+  e.preventDefault();
+
+  fireButton.setPointerCapture?.(e.pointerId);
+
+  fire=true;
+
+ });
+
+ for(const event of [
+  "pointerup",
+  "pointercancel",
+  "lostpointercapture"
+ ]){
+
+  fireButton.addEventListener(
+   event,
+   ()=>fire=false
+  );
+
+ }
+
+ // REINICIAR CONTROLES
+
+ const oldScreen=screen;
+
+ screen=function(s,msg){
+
+  fire=false;
+
+  oldScreen(s,msg);
+
+ };
+
+ // INICIAR COMBATE
+
+ const oldStart=start;
+
+ start=function(){
+
+  drones=[];
+  beams=[];
+  waves=[];
+
+  boss=null;
+  fire=false;
+  fireCD=0;
+  enemyCD=1.5;
+  defeated=0;
+
+  oldStart();
+
+ };
+
+ // DAÑO A LA NAVE
+
+ function damage(){
+
+  if(inv>0||state!=="playing")return;
+
+  life--;
+
+  inv=1.2;
+
+  hud();
+
+  if(life<=0){
+
+   finish(false);
+
+  }
+
+ }
+
+ // ONDAS DE ENERGÍA
+
+ function wave(x,y,vx,vy){
+
+  waves.push({
+
+   x,y,
+
+   w:12,
+   h:12,
+
+   vx,vy
+
+  });
+
+ }
+
+ // CREAR JEFE FINAL
+
+ function makeBoss(){
+
+  const model=guards[sector]||window.sdExtraGuards[sector-3];
+
+  boss={
+
+   ...model,
+
+   maxHp:model.hp,
+
+   x:W/2-60,
+   y:-90,
+
+   w:120,
+   h:72,
+
+   t:0,
+   cd:1.3,
+   flash:0
+
+  };
+
+  rocks=[];
+  gems=[];
+  drones=[];
+  waves=[];
+
+ }
+
+ // ACTUALIZAR COMBATE
+
+ const oldUpdate=update;
+
+ update=function(dt){
+
+  if(state!=="playing")return;
+
+  const end=sectors[sector].duration;
+
+  if(!boss&&elapsed+dt>=end){
+
+   makeBoss();
+
+  }
+
+  if(boss){
+
+   elapsed=Math.max(0,end-dt-.01);
+
+   spawn=10;
+   gemSpawn=10;
+
+  }
+
+  oldUpdate(dt);
+
+  if(state!=="playing")return;
+
+  fireCD-=dt;
+
+  // DISPAROS DE LA NAVE
+
+  if(fire&&fireCD<=0){
+
+   beams.push({
+
+    x:ship.x+ship.w/2-3,
+
+    y:ship.y-14,
+
+    w:6,
+    h:16
+
+   });
+
+   fireCD=.19;
+
+  }
+
+  // CREAR ENEMIGOS
+
+  if(!boss){
+
+   enemyCD-=dt;
+
+   if(enemyCD<=0){
+
+    drones.push({
+
+     x:45+Math.random()*(W-130),
+
+     y:-42,
+
+     w:40,
+     h:34,
+
+     t:0,
+
+     hp:1+Math.floor(sector/2),
+
+     cd:1.6
+
+    });
+
+    enemyCD=Math.max(1.15,3.3-sector*.65);
+
+   }
+
+  }
+
+  // MOVIMIENTO DE ENEMIGOS
+
+  for(const e of drones){
+
+   e.t+=dt;
+
+   e.y+=(75+sector*16)*dt;
+
+   e.x=Math.max(
+
+    4,
+
+    Math.min(
+     W-e.w-4,
+     e.x+Math.sin(e.t*3)*50*dt
+    )
+
+   );
+
+   e.cd-=dt;
+
+   if(e.cd<=0){
+
+    wave(
+     e.x+14,
+     e.y+e.h,
+     0,
+     170+sector*35
+    );
+
+    e.cd=2.2;
+
+   }
+
+   if(hit(ship,e)){
+
+    e.used=true;
+
+    damage();
+
+   }
+
+  }
+
+  // COMPORTAMIENTO DEL JEFE
+
+  if(boss){
+
+   boss.t+=dt;
+
+   boss.y=Math.min(
+    65,
+    boss.y+80*dt
+   );
+
+   boss.x=(W-boss.w)/2+
+    Math.sin(
+     boss.t*(1+sector*.2)
+    )*(W-boss.w-60)/2;
+
+   boss.flash=Math.max(
+    0,
+    boss.flash-dt
+   );
+
+   boss.cd-=dt;
+
+   if(boss.cd<=0&&boss.y>=10){
+
+    wave(
+     boss.x+54,
+     boss.y+boss.h,
+     0,
+     205+sector*25
+    );
+
+    // ATAQUES DE LOS JEFES AVANZADOS
+
+    if(sector>=1){
+
+     wave(
+      boss.x+20,
+      boss.y+boss.h,
+      -75,
+      190+sector*25
+     );
+
+     wave(
+      boss.x+88,
+      boss.y+boss.h,
+      75,
+      190+sector*25
+     );
+
+    }
+
+    boss.cd=(
+     boss.hp<=boss.maxHp/2?
+     1.0:1.5
+    )-sector*.12;
+
+   }
+
+   if(hit(ship,boss)){
+
+    damage();
+
+   }
+
+  }
+
+  if(state!=="playing")return;
+
+  // COLISIONES DE DISPAROS
+
+  for(const b of beams){
+
+   b.y-=520*dt;
+
+   for(const e of drones){
+
+    if(!b.used&&!e.used&&hit(b,e)){
+
+     b.used=true;
+
+     e.hp--;
+
+     if(e.hp<=0){
+
+      e.used=true;
+
+      defeated++;
+
+      profile.wallet+=2;
+
+      save();
+
+     }
+
+    }
+
+   }
+
+   // DAÑO AL JEFE
+
+   if(boss&&!b.used&&hit(b,boss)){
+
+    b.used=true;
+
+    boss.hp--;
+
+    boss.flash=.10;
+
+    if(boss.hp<=0){
+
+     profile.wallet+=10+sector*5;
+
+     boss=null;
+
+     finish(true);
+
+     return;
+
+    }
+
+   }
+
+  }
+
+  // ONDAS ENEMIGAS
+
+  for(const s of waves){
+
+   s.x+=s.vx*dt;
+
+   s.y+=s.vy*dt;
+
+   if(hit(ship,s)){
+
+    s.used=true;
+
+    damage();
+
+   }
+
+   if(state!=="playing")return;
+
+  }
+
+  drones=drones.filter(
+   e=>!e.used&&e.y<H+50
+  );
+
+  beams=beams.filter(
+   b=>!b.used&&b.y>-20
+  );
+
+  waves=waves.filter(
+   s=>!s.used&&
+   s.y<H+25&&
+   s.x>-20&&
+   s.x<W+20
+  );
+
+  if(boss){
+
+   $("clock").textContent="GUARDIÁN";
+
+  }
+
+ };
+
+ // TEXTURAS DE ROBOTS
+
+ function robot(x,y,w,h,c){
+
+  rect(
+   x+w*.15,y,
+   w*.70,h*.75,c
+  );
+
+  rect(
+   x,y+h*.35,
+   w,h*.4,c
+  );
+
+  rect(
+   x+w*.20,y+h*.18,
+   w*.60,h*.30,
+   "#19233c"
+  );
+
+  rect(
+   x+w*.28,y+h*.25,
+   w*.13,h*.12,
+   "#ffdb9e"
+  );
+
+  rect(
+   x+w*.58,y+h*.25,
+   w*.13,h*.12,
+   "#ffdb9e"
+  );
+
+  rect(
+   x+w*.42,y+h*.62,
+   w*.16,h*.20,
+   "#8bf4ff"
+  );
+
+  rect(
+   x+w*.09,y+h*.75,
+   w*.22,h*.2,
+   "#b7c6e4"
+  );
+
+  rect(
+   x+w*.69,y+h*.75,
+   w*.22,h*.2,
+   "#b7c6e4"
+  );
+
+ }
+
+ // GRÁFICOS DE COMBATE
+
+ const oldDraw=draw;
+
+ draw=function(){
+
+  oldDraw();
+
+  if(state!=="playing")return;
+
+  // ENEMIGOS
+
+  for(const e of drones){
+
+   robot(
+    e.x,e.y,
+    e.w,e.h,
+    "#c17fa5"
+   );
+
+  }
+
+  // DISPAROS DEL JUGADOR
+
+  for(const b of beams){
+
+   rect(
+    b.x-2,b.y+2,
+    b.w+4,b.h-4,
+    "#387f98"
+   );
+
+   rect(
+    b.x,b.y,
+    b.w,b.h,
+    "#a1fff7"
+   );
+
+  }
+
+  // ONDAS ENEMIGAS
+
+  for(const s of waves){
+
+   rect(
+    s.x,s.y+3,
+    s.w,s.h-6,
+    "#ff9a79"
+   );
+
+   rect(
+    s.x+3,s.y,
+    s.w-6,s.h,
+    "#ffddb0"
+   );
+
+  }
+
+  // CONTADOR
+
+  ctx.textAlign="left";
+
+  ctx.font="bold 16px system-ui";
+
+  ctx.fillStyle="#d8e8ff";
+
+  ctx.fillText(
+   "ROBOTS: "+defeated,
+   16,25
+  );
+
+  // DIBUJAR JEFE
+
+  if(boss){
+
+   robot(
+    boss.x,boss.y,
+    boss.w,boss.h,
+    boss.flash>0?"#ffffff":boss.color
+   );
+
+   // BARRA DE ENERGÍA
+
+   rect(
+    W/2-160,12,
+    320,40,
+    "#141f36"
+   );
+
+   ctx.textAlign="center";
+
+   ctx.fillStyle="#e4eeff";
+
+   ctx.fillText(
+    boss.name,
+    W/2,28
+   );
+
+   rect(
+    W/2-145,34,
+    290,10,
+    "#3b4665"
+   );
+
+   rect(
+    W/2-145,34,
+    290*boss.hp/boss.maxHp,
+    10,boss.color
+   );
+
+  }
+
+ };
+
+})();
+</script>
+
+<script>
+(() => {
+
+ if(window.sdPlanets)return;
+ window.sdPlanets=true;
+
+ // NUEVOS PLANETAS
+
+ window.sdExtraPalettes=[
+  ["#071d24","#174a54","#8bdccd","#347c83"],
+  ["#1a102c","#49316e","#b8a5e8","#7355a2"],
+  ["#211d12","#765b28","#f1d28c","#a67e40"]
+ ];
+
+ // NUEVOS JEFES
+
+ window.sdExtraGuards=[
+  {
+   name:"GUARDIÁN GLACIAR",
+   hp:28,
+   color:"#8ce7ed"
+  },
+  {
+   name:"NÚCLEO ECLIPSE",
+   hp:32,
+   color:"#c19af3"
+  },
+  {
+   name:"REY DE ORIÓN",
+   hp:36,
+   color:"#f5cc75"
+  }
+ ];
+
+ sectors.push(
+  {
+   name:"Glaciar Boreal",
+   duration:50,
+   color:"#79cfde",
+   rock:"#709ba9",
+   rate:.49
+  },
+  {
+   name:"Eclipse Violeta",
+   duration:55,
+   color:"#ae8ee8",
+   rock:"#9c79c0",
+   rate:.46
+  },
+  {
+   name:"Imperio de Orión",
+   duration:60,
+   color:"#f1ce72",
+   rock:"#ba9257",
+   rate:.43
+  }
+ );
+
+ // MISIONES SECUNDARIAS
+
+ const missions=[
+  {type:"gems",goal:5,reward:5},
+  {type:"life",goal:2,reward:8},
+  {type:"gems",goal:8,reward:10},
+  {type:"gems",goal:10,reward:12},
+  {type:"life",goal:2,reward:15},
+  {type:"gems",goal:12,reward:20}
+ ];
+
+ let completed=[];
+
+ // CARGAR PROGRESO
+
+ try{
+
+  const p=JSON.parse(
+   localStorage.getItem("starDrift.extra")
+  );
+
+  if(p){
+
+   profile.unlocked=Math.max(
+    profile.unlocked,
+    Math.min(
+     sectors.length-1,
+     Math.max(
+      0,
+      Math.floor(Number(p.unlocked)||0)
+     )
+    )
+   );
+
+   if(Array.isArray(p.best)){
+
+    profile.best=sectors.map((_,i)=>
+
+     Math.max(
+      profile.best[i]||0,
+      Number(p.best[i])||0
+     )
+
+    );
+
+   }
+
+   if(Array.isArray(p.done)){
+
+    completed=p.done
+     .slice(0,sectors.length)
+     .map(Boolean);
+
+   }
+
+  }
+
+ }catch(e){}
+
+ // NUEVO GUARDADO
+
+ const originalSave=save;
+
+ save=function(){
+
+  originalSave();
+
+  try{
+
+   localStorage.setItem(
+
+    "starDrift.extra",
+
+    JSON.stringify({
+
+     unlocked:profile.unlocked,
+     best:profile.best,
+     done:completed
+
+    })
+
+   );
+
+  }catch(e){}
+
+ };
+
+ // INTERFAZ DE MISIONES
+
+ const missionText=
+  document.createElement("p");
+
+ $("menu").append(missionText);
+
+ const missionHUD=
+  document.createElement("span");
+
+ document.querySelector(".hud")
+  .append(missionHUD);
+
+ function missionLabel(){
+
+  const m=missions[sector];
+
+  return m.type==="gems"?
+
+   "Recoge "+m.goal+" cristales":
+
+   "Termina con "+m.goal+
+   " de energía o más";
+
+ }
+
+ function showMission(){
+
+  const m=missions[sector];
+
+  missionText.textContent=
+
+   "MISIÓN: "+missionLabel()+
+
+   (
+    completed[sector]?
+
+    " · COMPLETADA":
+
+    " · +"+m.reward+" créditos"
+   );
+
+  missionHUD.textContent=
+
+   "MISIÓN: "+
+
+   (m.type==="gems"?crystals:life)+
+
+   "/"+m.goal+
+
+   (m.type==="gems"?
+    " cristales":" energía");
+
+ }
+
+ const oldMenu=updateMenu;
+
+ updateMenu=function(){
+
+  oldMenu();
+
+  showMission();
+
+ };
+
+ const oldHud=hud;
+
+ hud=function(){
+
+  oldHud();
+
+  showMission();
+
+ };
+
+ // RECOMPENSAS Y DESBLOQUEOS
+
+ const oldFinish=finish;
+
+ finish=function(won){
+
+  const m=missions[sector];
+
+  let reward=0;
+
+  if(won){
+
+   profile.unlocked=Math.max(
+
+    profile.unlocked,
+
+    Math.min(
+     sectors.length-1,
+     sector+1
+    )
+
+   );
+
+   if(
+    !completed[sector]&&
+    (m.type==="gems"?crystals:life)>=m.goal
+   ){
+
+    completed[sector]=true;
+
+    reward=m.reward;
+
+    profile.wallet+=reward;
+
+   }
+
+  }
+
+  oldFinish(won);
+
+  save();
+
+  if(won){
+
+   $("notice").textContent=
+
+    (
+     sector===sectors.length-1?
+
+     "¡GALAXIA COMPLETADA!":
+
+     "Sector completado."
+    )+
+
+    (
+     reward?
+
+     " Misión cumplida: +"+
+     reward+" créditos.":
+
+     ""
+    );
+
+  }
+
+ };
+
+ // SISTEMA DE AUDIO
+
+ let audio=null;
+
+ let music=.25;
+ let fx=.35;
+
+ let next=0;
+ let beat=0;
+
+ let shooting=false;
+ let shotTimer=0;
+
+ // GUARDAR VOLUMEN
+
+ try{
+
+  const a=JSON.parse(
+   localStorage.getItem("starDrift.audio")
+  );
+
+  if(a){
+
+   music=Math.max(
+    0,Math.min(1,Number(a.music)||0)
+   );
+
+   fx=Math.max(
+    0,Math.min(1,Number(a.fx)||0)
+   );
+
+  }
+
+ }catch(e){}
+
+ // ACTIVAR AUDIO
+
+ function unlock(){
+
+  try{
+
+   if(!audio){
+
+    const AC=
+     window.AudioContext||
+     window.webkitAudioContext;
+
+    if(AC)audio=new AC();
+
+   }
+
+   if(audio&&audio.state==="suspended"){
+
+    audio.resume().catch(()=>{});
+
+   }
+
+  }catch(e){}
+
+ }
+
+ window.addEventListener(
+  "pointerdown",unlock
+ );
+
+ window.addEventListener(
+  "keydown",unlock
+ );
+
+ // GENERADOR DE SONIDOS
+
+ function tone(
+  hz,
+  duration,
+  volume,
+  wave="triangle",
+  delay=0,
+  endHz=hz
+ ){
+
+  if(
+   !audio||
+   audio.state!=="running"||
+   volume<=0
+  )return;
+
+  const t=audio.currentTime+delay;
+
+  const o=audio.createOscillator();
+
+  const g=audio.createGain();
+
+  o.type=wave;
+
+  o.frequency.setValueAtTime(hz,t);
+
+  o.frequency.exponentialRampToValueAtTime(
+
+   Math.max(25,endHz),
+
+   t+duration
+
+  );
+
+  g.gain.setValueAtTime(.0001,t);
+
+  g.gain.exponentialRampToValueAtTime(
+
+   Math.max(.0002,volume*.12),
+
+   t+.015
+
+  );
+
+  g.gain.exponentialRampToValueAtTime(
+
+   .0001,
+
+   t+duration
+
+  );
+
+  o.connect(g);
+
+  g.connect(audio.destination);
+
+  o.start(t);
+
+  o.stop(t+duration+.02);
+
+ }
+
+ // MÚSICA ESPACIAL ORIGINAL
+
+ const melody=[
+
+  0,7,12,7,
+
+  3,7,10,7,
+
+  5,12,8,12,
+
+  3,10,7,10
+
+ ];
+
+ function soundtrack(){
+
+  if(
+   !audio||
+   audio.state!=="running"||
+   document.hidden||
+   state==="paused"||
+   music===0
+  )return;
+
+  if(audio.currentTime<next)return;
+
+  const interval=
+
+   state==="playing"?.24:.38;
+
+  next=audio.currentTime+interval;
+
+  const root=
+
+   130.81*Math.pow(2,(sector%3)/12);
+
+  tone(
+
+   root*2*Math.pow(
+    2,
+    melody[beat%melody.length]/12
+   ),
+
+   .17,
+
+   music*.65,
+
+   "triangle"
+
+  );
+
+  if(beat%4===0){
+
+   tone(
+    root/2,
+    .35,
+    music*.7,
+    "sine"
+   );
+
+  }
+
+  beat++;
+
+ }
+
+ // CONFIGURACIÓN DE VOLUMEN
+
+ const panel=document.createElement("div");
+
+ panel.className="row";
+
+ function slider(name,val,onChange){
+
+  const label=document.createElement("label");
+
+  label.textContent=name+" ";
+
+  const input=document.createElement("input");
+
+  input.type="range";
+
+  input.min=0;
+  input.max=100;
+
+  input.value=Math.round(val*100);
+
+  input.setAttribute("aria-label",name);
+
+  input.addEventListener("input",()=>{
+
+   onChange(Number(input.value)/100);
+
+   try{
+
+    localStorage.setItem(
+     "starDrift.audio",
+     JSON.stringify({music,fx})
+    );
+
+   }catch(e){}
+
+  });
+
+  label.append(input);
+
+  panel.append(label);
+
+ }
+
+ slider("Música",music,v=>music=v);
+
+ slider("Sonidos",fx,v=>fx=v);
+
+ $("menu").append(panel);
+
+ // SONIDOS DE DISPAROS
+
+ window.addEventListener("keydown",e=>{
+
+  if(e.code==="Space"&&state==="playing"){
+
+   shooting=true;
+
+  }
+
+ });
+
+ window.addEventListener("keyup",e=>{
+
+  if(e.code==="Space"){
+
+   shooting=false;
+
+  }
+
+ });
+
+ window.addEventListener(
+  "blur",
+  ()=>shooting=false
+ );
+
+ const attack=document.querySelector(
+
+  '[aria-label="Disparo de energía"]'
+
+ );
+
+ if(attack){
+
+  attack.addEventListener(
+
+   "pointerdown",
+
+   ()=>shooting=true
+
+  );
+
+  for(const e of [
+
+   "pointerup",
+
+   "pointercancel",
+
+   "lostpointercapture"
+
+  ]){
+
+   attack.addEventListener(
+
+    e,
+
+    ()=>shooting=false
+
+   );
+
+  }
+
+ }
+
+ // SONIDOS DE VICTORIA Y DERROTA
+
+ const prevScreen=screen;
+
+ screen=function(s,msg){
+
+  shooting=false;
+
+  prevScreen(s,msg);
+
+  if(s==="win"){
+
+   [262,330,392,523].forEach((f,i)=>{
+
+    tone(
+
+     f,
+
+     .22,
+
+     fx,
+
+     "triangle",
+
+     i*.13
+
+    );
+
+   });
+
+  }else if(s==="over"){
+
+   tone(200,.4,fx,"sine",0,65);
+
+  }
+
+ };
+
+ // EFECTOS SONOROS
+
+ const prevUpdate=update;
+
+ update=function(dt){
+
+  soundtrack();
+
+  const beforeLife=life;
+
+  const beforeGems=crystals;
+
+  const beforeWallet=profile.wallet;
+
+  const wasPlaying=state==="playing";
+
+  prevUpdate(dt);
+
+  if(!wasPlaying)return;
+
+  // DAÑO
+
+  if(life<beforeLife){
+
+   tone(
+
+    135,.22,fx,
+
+    "sawtooth",0,55
+
+   );
+
+  }
+
+  // CRISTALES
+
+  if(crystals>beforeGems){
+
+   tone(
+
+    660,.16,fx,
+
+    "sine",0,1100
+
+   );
+
+  }else if(
+
+   profile.wallet>beforeWallet&&
+
+   state==="playing"
+
+  ){
+
+   tone(
+
+    310,.13,fx,
+
+    "triangle",0,160
+
+   );
+
+  }
+
+  // DISPARO CONTINUO
+
+  shotTimer-=dt;
+
+  if(
+
+   state==="playing"&&
+
+   shooting&&
+
+   shotTimer<=0
+
+  ){
+
+   tone(
+
+    770,.09,fx*.52,
+
+    "triangle",0,240
+
+   );
+
+   shotTimer=.19;
+
+  }
+
+ };
+
+ updateMenu();
+
+ hud();
+
+})();
+</script>
+
+<script>
+(() => {
+
+ if(window.sdShop)return;
+ if(!window.sdFleet)return;
+
+ window.sdShop=true;
+
+ const fleet=window.sdFleet;
+
+ // NUEVAS NAVES
+
+ fleet.ships.push(
+
+  {
+   name:"NOVA",
+   hp:4,
+   speed:310,
+   color:"#e3a45e",
+   light:"#fff0b3",
+   engine:"#ffa44e",
+   sprite:[
+    "...LL...",
+    "..LCCL..",
+    ".LLCCLL.",
+    "LLBBBBLL",
+    "LBBBBBBL",
+    "LBBLLBBL",
+    ".BBBBBB.",
+    "..BBBB..",
+    "..L..L.."
+   ]
+  },
+
+  {
+   name:"FÉNIX",
+   hp:3,
+   speed:380,
+   color:"#f27791",
+   light:"#ffd0ca",
+   engine:"#ffdc76",
+   sprite:[
+    "...LL...",
+    "...CC...",
+    "..LCCL..",
+    ".LLBBLL.",
+    "LLBBBBLL",
+    "LBBBBBBL",
+    "BLBBBBLB",
+    "B..BB..B",
+    "...LL..."
+   ]
+  }
+
+ );
+
+ const baseColors=fleet.ships.map(s=>({
+
+  color:s.color,
+  light:s.light,
+  engine:s.engine
+
+ }));
+
+ // PRODUCTOS DE LA TIENDA
+
+ const items=[
+
+  {
+   id:"nova",
+   type:"ship",
+   index:3,
+   name:"Nova",
+   desc:"4 energía · 310 velocidad",
+   price:35
+  },
+
+  {
+   id:"fenix",
+   type:"ship",
+   index:4,
+   name:"Fénix",
+   desc:"3 energía · 380 velocidad",
+   price:60
+  },
+
+  {
+   id:"original",
+   type:"skin",
+   name:"Colores originales",
+   desc:"Diseño de fábrica",
+   price:0
+  },
+
+  {
+   id:"ice",
+   type:"skin",
+   name:"Hielo",
+   desc:"Azul glaciar",
+   price:12,
+   colors:{
+    color:"#48afd6",
+    light:"#d9faff",
+    engine:"#78dfff"
+   }
+  },
+
+  {
+   id:"gold",
+   type:"skin",
+   name:"Oro estelar",
+   desc:"Acabado dorado",
+   price:20,
+   colors:{
+    color:"#dfac40",
+    light:"#fff4b1",
+    engine:"#ffcf62"
+   }
+  },
+
+  {
+   id:"none",
+   type:"power",
+   name:"Sin habilidad",
+   desc:"Modo clásico",
+   price:0
+  },
+
+  {
+   id:"barrier",
+   type:"power",
+   name:"Barrera",
+   desc:"4 segundos de protección · recarga 25 s",
+   price:25
+  },
+
+  {
+   id:"repair",
+   type:"power",
+   name:"Reparación",
+   desc:"Recupera 1 energía · recarga 35 s",
+   price:35
+  }
+
+ ];
+
+ // GUARDADO DE LA TIENDA
+
+ let data={
+
+  owned:["original","none"],
+  skin:"original",
+  power:"none",
+  difficulty:"normal",
+  touch:"auto",
+  quality:"high"
+
+ };
+
+ try{
+
+  const p=JSON.parse(
+   localStorage.getItem("starDrift.shop")
+  );
+
+  if(p&&typeof p==="object"){
+
+   if(Array.isArray(p.owned)){
+
+    data.owned=[...new Set([
+     "original","none",...p.owned
+    ])];
+
+   }
+
+   for(const k of [
+    "skin","power","difficulty",
+    "touch","quality"
+   ]){
+
+    if(typeof p[k]==="string"){
+
+     data[k]=p[k];
+
+    }
+
+   }
+
+  }
+
+ }catch(e){}
+
+ const owned=id=>data.owned.includes(id);
+
+ function store(){
+
+  try{
+
+   localStorage.setItem(
+    "starDrift.shop",
+    JSON.stringify(data)
+   );
+
+  }catch(e){}
+
+ }
+
+ const valid=(k,choices,def)=>{
+
+  if(!choices.includes(data[k])){
+
+   data[k]=def;
+
+  }
+
+ };
+
+ valid("difficulty",["easy","normal","hard"],"normal");
+
+ valid("touch",["auto","on","off"],"auto");
+
+ valid("quality",["high","low"],"high");
+
+ if(!items.some(i=>
+
+  i.id===data.skin&&
+
+  i.type==="skin"&&
+
+  owned(i.id)
+
+ ))data.skin="original";
+
+ if(!items.some(i=>
+
+  i.id===data.power&&
+
+  i.type==="power"&&
+
+  owned(i.id)
+
+ ))data.power="none";
+
+ // CAMBIAR COLOR DE NAVES
+
+ function paint(){
+
+  const skin=items.find(
+   i=>i.id===data.skin
+  );
+
+  fleet.ships.forEach((s,i)=>
+
+   Object.assign(
+    s,
+    skin.colors||baseColors[i]
+   )
+
+  );
+
+ }
+
+ paint();
+
+ // RECUPERAR NAVE COMPRADA
+
+ try{
+
+  const n=Number(
+   localStorage.getItem("starDrift.ship")
+  );
+
+  const item=items.find(
+
+   i=>i.type==="ship"&&i.index===n
+
+  );
+
+  if(item&&owned(item.id)){
+
+   fleet.select(n);
+
+  }
+
+ }catch(e){}
+
+ // DISEÑO DE LA TIENDA
+
+ const style=document.createElement("style");
+
+ style.textContent=
+
+ ".sd-store{margin:16px 0;border:1px solid #34486f;border-radius:10px;padding:12px;text-align:left}"+
+
+ ".sd-store summary{cursor:pointer;font-weight:bold;color:#bfe9fd}"+
+
+ ".sd-items{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:8px;margin-top:12px}"+
+
+ ".sd-items button{text-align:left;font-size:13px}"+
+
+ ".sd-items button span{display:block;color:#c7d9ec;font-size:12px;margin-top:4px}"+
+
+ ".sd-options label{display:flex;justify-content:space-between;align-items:center;gap:12px;margin:10px 0}"+
+
+ ".sd-options select{max-width:55%;font-size:14px}";
+
+ document.head.append(style);
+
+ const shop=document.createElement("details");
+
+ shop.className="sd-store";
+
+ const summary=document.createElement("summary");
+
+ summary.textContent="TIENDA GALÁCTICA";
+
+ const grid=document.createElement("div");
+
+ grid.className="sd-items";
+
+ shop.append(summary,grid);
+
+ $("menu").append(shop);
+
+ // COMPRAR Y EQUIPAR
+
+ function choose(item){
+
+  if(!owned(item.id)){
+
+   if(profile.wallet<item.price)return;
+
+   profile.wallet-=item.price;
+
+   data.owned.push(item.id);
+
+   save();
+
+  }
+
+  if(item.type==="ship"){
+
+   fleet.select(item.index);
+
+  }
+
+  if(item.type==="skin"){
+
+   data.skin=item.id;
+
+   paint();
+
+  }
+
+  if(item.type==="power"){
+
+   data.power=item.id;
+
+  }
+
+  store();
+
+  if(state==="menu"){
+
+   life=maxEnergy();
+
+   hud();
+
+  }
+
+  updateMenu();
+
+ }
+
+ function refreshShop(){
+
+  summary.textContent=
+
+   "TIENDA GALÁCTICA · "+
+
+   profile.wallet+" créditos";
+
+  grid.replaceChildren();
+
+  for(const i of items){
+
+   const b=document.createElement("button");
+
+   const active=i.type==="ship"?
+
+    fleet.selected===i.index:
+
+    data[i.type]===i.id;
+
+   b.textContent=
+
+    i.name+" · "+
+
+    (
+     active?"EQUIPADO":
+     owned(i.id)?"EQUIPAR":
+     i.price+" créditos"
+    );
+
+   const desc=document.createElement("span");
+
+   desc.textContent=i.desc;
+
+   b.append(desc);
+
+   b.disabled=
+
+    active||
+
+    (!owned(i.id)&&profile.wallet<i.price);
+
+   b.addEventListener("click",()=>choose(i));
+
+   grid.append(b);
+
+  }
+
+ }
+
+ const originalMenu=updateMenu;
+
+ updateMenu=function(){
+
+  originalMenu();
+
+  refreshShop();
+
+ };
+
+ document.querySelector(".sd-ships")
+  ?.addEventListener("click",()=>{
+
+   if(state==="menu"){
+
+    life=maxEnergy();
+
+    hud();
+
+   }
+
+   refreshShop();
+
+  });
+
+ // MENÚ DE CONFIGURACIÓN
+
+ const settings=document.createElement("details");
+
+ settings.className="sd-store sd-options";
+
+ const title=document.createElement("summary");
+
+ title.textContent="CONFIGURACIÓN";
+
+ settings.append(title);
+
+ $("menu").append(settings);
+
+ function option(key,label,choices,change){
+
+  const row=document.createElement("label");
+
+  row.textContent=label;
+
+  const s=document.createElement("select");
+
+  for(const [id,name] of choices){
+
+   const opt=document.createElement("option");
+
+   opt.value=id;
+
+   opt.textContent=name;
+
+   s.append(opt);
+
+  }
+
+  s.value=data[key];
+
+  s.addEventListener("change",()=>{
+
+   data[key]=s.value;
+
+   store();
+
+   change();
+
+  });
+
+  row.append(s);
+
+  settings.append(row);
+
+ }
+
+ // CALIDAD GRÁFICA
+
+ const allStars=[...stars];
+
+ function quality(){
+
+  stars.splice(
+
+   0,
+
+   stars.length,
+
+   ...allStars.slice(
+    0,
+    data.quality==="low"?32:allStars.length
+   )
+
+  );
+
+ }
+
+ // CONTROLES PARA CELULAR
+
+ function touchMode(){
+
+  const isMobile=
+
+   window.matchMedia?.("(pointer: coarse)")
+    ?.matches||
+
+   window.innerWidth<=700;
+
+  $("touch").hidden=
+
+   state!=="playing"||
+
+   data.touch==="off"||
+
+   (
+    data.touch==="auto"&&
+    !isMobile
+   );
+
+ }
+
+ // DIFICULTAD
+
+ function maxEnergy(){
+
+  const base=
+
+   fleet.ships[fleet.selected].hp+
+
+   profile.shield;
+
+  return Math.max(
+
+   1,
+
+   base+
+
+   (
+    data.difficulty==="easy"?2:
+
+    data.difficulty==="hard"?-1:0
+   )
+
+  );
+
+ }
+
+ option(
+
+  "difficulty",
+
+  "Dificultad",
+
+  [
+   ["easy","Fácil"],
+   ["normal","Normal"],
+   ["hard","Difícil"]
+  ],
+
+  ()=>{
+
+   if(state==="menu"){
+
+    life=maxEnergy();
+
+    hud();
+
+   }
+
+  }
+
+ );
+
+ option(
+
+  "touch",
+
+  "Controles táctiles",
+
+  [
+   ["auto","Automático"],
+   ["on","Activados"],
+   ["off","Desactivados"]
+  ],
+
+  touchMode
+
+ );
+
+ option(
+
+  "quality",
+
+  "Calidad gráfica",
+
+  [
+   ["high","Alta"],
+   ["low","Ligera"]
+  ],
+
+  quality
+
+ );
+
+ quality();
+
+ window.addEventListener("resize",touchMode);
+
+ // PANTALLA COMPLETA
+
+ async function fullscreen(){
+
+  try{
+
+   if(document.fullscreenElement){
+
+    await document.exitFullscreen();
+
+   }else if(
+    document.documentElement.requestFullscreen
+   ){
+
+    await document.documentElement
+     .requestFullscreen();
+
+   }else{
+
+    throw Error("No disponible");
+
+   }
+
+  }catch(e){
+
+   alert(
+    "Pantalla completa no disponible. En PC prueba F11."
+   );
+
+  }
+
+ }
+
+ function fullButton(parent){
+
+  const b=document.createElement("button");
+
+  b.textContent="PANTALLA COMPLETA";
+
+  b.addEventListener("click",fullscreen);
+
+  parent.append(b);
+
+ }
+
+ fullButton(settings);
+
+ fullButton($("playControls"));
+
+ // HABILIDADES ESPECIALES
+
+ let cd=0;
+
+ const powerHUD=document.createElement("span");
+
+ document.querySelector(".hud").append(powerHUD);
+
+ const powerButton=document.createElement("button");
+
+ powerButton.textContent="Q";
+
+ powerButton.setAttribute(
+  "aria-label",
+  "Habilidad especial"
+ );
+
+ $("touch").append(powerButton);
+
+ function powerStatus(){
+
+  powerHUD.textContent=
+
+   data.power==="none"?
+
+   "Q: SIN HABILIDAD":
+
+   "Q: "+
+
+   (cd>0?Math.ceil(cd)+" s":"LISTA");
+
+  powerButton.disabled=
+
+   state!=="playing"||
+
+   data.power==="none"||
+
+   cd>0;
+
+ }
+
+ function power(){
+
+  if(
+
+   state!=="playing"||
+
+   cd>0||
+
+   data.power==="none"
+
+  )return;
+
+  // BARRERA
+
+  if(data.power==="barrier"){
+
+   inv=Math.max(inv,4);
+
+   cd=25;
+
+  }
+
+  // REPARACIÓN
+
+  if(data.power==="repair"){
+
+   if(life>=maxEnergy())return;
+
+   life++;
+
+   cd=35;
+
+   hud();
+
+  }
+
+  powerStatus();
+
+ }
+
+ powerButton.addEventListener("pointerdown",e=>{
+
+  e.preventDefault();
+
+  power();
+
+ });
+
+ window.addEventListener("keydown",e=>{
+
+  if(e.key.toLowerCase()==="q"&&!e.repeat){
+
+   power();
+
+  }
+
+ });
+
+ // INICIO DE PARTIDA
+
+ const oldStart=start;
+
+ start=function(){
+
+  cd=0;
+
+  oldStart();
+
+  life=maxEnergy();
+
+  hud();
+
+  powerStatus();
+
+ };
+
+ const oldScreen=screen;
+
+ screen=function(s,msg){
+
+  oldScreen(s,msg);
+
+  touchMode();
+
+  powerStatus();
+
+ };
+
+ // ACTUALIZAR DIFICULTAD
+
+ const oldUpdate=update;
+
+ update=function(dt){
+
+  if(state==="playing"){
+
+   cd=Math.max(0,cd-dt);
+
+   const factor=
+
+    data.difficulty==="easy"?-.18:
+
+    data.difficulty==="hard"?.22:0;
+
+   for(const a of rocks){
+
+    a.y+=a.v*dt*factor;
+
+   }
+
+  }
+
+  oldUpdate(dt);
+
+  powerStatus();
+
+ };
+
+ // OPTIMIZACIÓN GRÁFICA
+
+ const oldDraw=draw;
+
+ let frames=0;
+
+ let lastState="";
+
+ draw=function(){
+
+  frames++;
+
+  if(
+
+   data.quality==="low"&&
+
+   state==="playing"&&
+
+   lastState===state&&
+
+   frames%2
+
+  )return;
+
+  lastState=state;
+
+  oldDraw();
+
+ };
+
+ if(state==="menu"){
+
+  life=maxEnergy();
+
+  hud();
+
+ }
+
+ refreshShop();
+
+ touchMode();
+
+ powerStatus();
+
+})();
+</script>
+
+<script>
+(() => {
+
+ if(window.sdInterface)return;
+ window.sdInterface=true;
+
+ const menu=$("menu");
+ const stage=$("space");
+
+ const playRow=$("start").parentElement;
+ const upgradeRow=$("speed").parentElement;
+ const wallet=$("wallet").parentElement;
+ const notice=$("notice");
+ const message=$("message");
+
+ const intro=Array.from(menu.children).find(
+  n=>n.tagName==="P"&&n!==wallet&&n!==notice
+ );
+
+ const mission=Array.from(menu.children).find(
+  n=>n.tagName==="P"&&
+  n.textContent.startsWith("MISIÓN:")
+ );
+
+ const shipsBox=menu.querySelector(".sd-ships");
+
+ const shipsTitle=shipsBox?.previousElementSibling;
+
+ const store=menu.querySelector(
+  "details.sd-store:not(.sd-options)"
+ );
+
+ const settings=menu.querySelector(".sd-options");
+
+ const audio=Array.from(menu.children).find(
+  n=>n.querySelector('input[type="range"]')
+ );
+
+ // NUEVO DISEÑO VISUAL
+
+ const css=document.createElement("style");
+
+ css.textContent=`
+
+ body{
+  background:radial-gradient(
+   ellipse at top,
+   #1d2844 0,
+   #090e1c 55%
+  );
+  color:#eaf2ff;
+ }
+
+ header{
+  position:relative;
+  padding:17px 20px;
+  background:#10192c;
+  border-color:#324363;
+ }
+
+ header h1{
+  font-size:26px;
+  letter-spacing:4px;
+ }
+
+ header a{
+  font-size:13px;
+  font-weight:700;
+  padding-top:5px;
+ }
+
+ main{
+  max-width:1050px;
+ }
+
+ #menu{
+
+  max-width:790px;
+
+  margin:32px auto;
+
+  padding:22px;
+
+  background:linear-gradient(
+   145deg,#1a2943,#111b30
+  );
+
+  border:1px solid #3e5479;
+
+  border-radius:20px;
+
+  box-shadow:0 18px 60px #050a1480;
+
+  text-align:left;
+
+ }
+
+ .sd-main-menu #space,
+ .sd-main-menu .hud,
+ .sd-main-menu #sd-legend{
+  display:none!important;
+ }
+
+ .sd-head{
+
+  display:flex;
+
+  justify-content:space-between;
+
+  align-items:center;
+
+  gap:14px;
+
+  flex-wrap:wrap;
+
+  margin-bottom:18px;
+
+ }
+
+ .sd-head h2{
+
+  font-size:clamp(22px,4vw,32px);
+
+  letter-spacing:-.7px;
+
+  margin:0;
+
+  color:#f2f6ff;
+
+ }
+
+ .sd-head p{
+
+  padding:8px 12px;
+
+  border:1px solid #395678;
+
+  background:#10243b;
+
+  border-radius:10px;
+
+  margin:0;
+
+  font-size:13px;
+
+  color:#c8e9ff;
+
+ }
+
+ .sd-nav{
+
+  display:grid;
+
+  grid-template-columns:repeat(4,1fr);
+
+  gap:6px;
+
+  padding:5px;
+
+  background:#0d182a;
+
+  border:1px solid #283b56;
+
+  border-radius:12px;
+
+  margin-bottom:20px;
+
+ }
+
+ button,select{
+
+  border-radius:11px;
+
+  border:1px solid #466184;
+
+  background:#233953;
+
+  color:#eef6ff;
+
+  padding:12px 15px;
+
+  transition:
+   background .12s,
+   border .12s,
+   transform .12s;
+
+  min-height:42px;
+
+  font:inherit;
+
+  font-weight:700;
+
+ }
+
+ button:hover{
+
+  background:#344e73;
+
+  border-color:#8ab6ed;
+
+ }
+
+ button:active{
+  transform:scale(.98);
+ }
+
+ button:focus-visible,
+ select:focus-visible,
+ input:focus-visible,
+ summary:focus-visible{
+
+  outline:2px solid #8ce9ff;
+
+  outline-offset:2px;
+
+ }
+
+ button:disabled{
+
+  opacity:.48;
+
+  cursor:not-allowed;
+
+ }
+
+ .sd-nav button{
+
+  border-color:transparent;
+
+  background:transparent;
+
+  color:#9cb0ce;
+
+  font-size:14px;
+
+  padding:12px 5px;
+
+ }
+
+ .sd-nav button[aria-selected=true]{
+
+  background:#294a70;
+
+  color:#e7f6ff;
+
+  border-color:#557fae;
+
+ }
+
+ .sd-panel{
+  min-width:0;
+ }
+
+ .sd-panel h3{
+
+  margin:3px 0 12px;
+
+  font-size:17px;
+
+  color:#e9f2ff;
+
+ }
+
+ .sd-panel p{
+  line-height:1.5;
+ }
+
+ .sd-play-row{
+
+  display:grid;
+
+  grid-template-columns:1fr 1fr;
+
+  align-items:stretch;
+
+  gap:10px;
+
+  margin:18px 0;
+
+ }
+
+ .sd-play-row select{
+
+  width:100%;
+
+  min-width:0;
+
+ }
+
+ #start{
+
+  background:#8ed8ff;
+
+  border-color:#bce8ff;
+
+  color:#10233d;
+
+  font-size:18px;
+
+  min-height:55px;
+
+ }
+
+ #start:hover{
+  background:#c2eaff;
+ }
+
+ #sd-next{
+
+  background:#70dfbd;
+
+  color:#10332d;
+
+  border-color:#a6f2d4;
+
+ }
+
+ .sd-mission{
+
+  padding:12px;
+
+  background:#0e2034;
+
+  border:1px solid #315b75;
+
+  border-radius:10px;
+
+  color:#bbe9dd;
+
+ }
+
+ #notice:not(:empty){
+
+  border:1px solid #477967;
+
+  padding:10px 12px;
+
+  border-radius:10px;
+
+  background:#132d2b;
+
+  color:#b8f3da;
+
+ }
+
+ .sd-panel .sd-ships{
+
+  margin:12px 0;
+
+  justify-content:flex-start;
+
+ }
+
+ .sd-panel .sd-ships button{
+
+  flex:1;
+
+  min-width:115px;
+
+  max-width:200px;
+
+ }
+
+ .sd-panel .sd-ships canvas{
+
+  background:#0a1628;
+
+  border-radius:8px;
+
+ }
+
+ .sd-panel .sd-store{
+
+  border:0;
+
+  margin:0;
+
+  padding:0;
+
+ }
+
+ .sd-panel .sd-store summary{
+  display:none;
+ }
+
+ .sd-panel .sd-items{
+
+  grid-template-columns:
+   repeat(auto-fit,minmax(160px,1fr));
+
+  gap:10px;
+
+ }
+
+ .sd-panel .sd-items button:not(:disabled){
+  border-color:#4a7096;
+ }
+
+ .sd-panel .sd-options label{
+
+  padding:8px 0;
+
+  border-bottom:1px solid #2e4260;
+
+ }
+
+ .sd-panel input[type=range]{
+
+  accent-color:#8ed8ff;
+
+  max-width:180px;
+
+ }
+
+ .sd-panel .sd-audio{
+
+  justify-content:space-between;
+
+  padding:12px;
+
+  background:#132238;
+
+  border-radius:10px;
+
+ }
+
+ #playControls{
+  gap:10px;
+ }
+
+ #pause,#back{
+  min-width:100px;
+ }
+
+ // CONTROLES TÁCTILES
+
+ #touch{
+
+  gap:15px;
+
+  align-items:center;
+
+  justify-content:space-between;
+
+  touch-action:none;
+
+ }
+
+ #touch .sd-pad{
+
+  display:grid;
+
+  grid-template-columns:repeat(3,50px);
+
+  grid-template-rows:repeat(2,50px);
+
+  gap:6px;
+
+ }
+
+ #touch .sd-pad button{
+
+  width:50px;
+
+  height:50px;
+
+  min-width:0;
+
+  padding:0;
+
+  font-size:22px;
+
+ }
+
+ #touch [data-key=up]{
+  grid-column:2;
+  grid-row:1;
+ }
+
+ #touch [data-key=left]{
+  grid-column:1;
+  grid-row:2;
+ }
+
+ #touch [data-key=down]{
+  grid-column:2;
+  grid-row:2;
+ }
+
+ #touch [data-key=right]{
+  grid-column:3;
+  grid-row:2;
+ }
+
+ #touch .sd-actions{
+
+  display:flex;
+
+  flex-direction:column;
+
+  gap:8px;
+
+ }
+
+ #touch .sd-actions button{
+
+  min-height:48px;
+
+  min-width:112px;
+
+  font-size:12px;
+
+  background:#23495f;
+
+ }
+
+ #touch .sd-actions button:first-child{
+
+  background:#78d9dc;
+
+  color:#102b40;
+
+  border-color:#b7f8f3;
+
+ }
+
+ #sd-legend{
+  font-size:13px;
+ }
+
+ @media(max-width:600px){
+
+  header a{
+
+   float:none;
+
+   display:block;
+
+   text-align:left;
+
+   padding-top:0;
+
+  }
+
+  header h1{
+   font-size:21px;
+  }
+
+  main{
+
+   padding:0 8px;
+
+   margin:10px auto;
+
+  }
+
+  #menu{
+
+   padding:14px;
+
+   margin:16px auto;
+
+   border-radius:14px;
+
+  }
+
+  .sd-head{
+
+   gap:8px;
+
+   margin-bottom:12px;
+
+  }
+
+  .sd-head p{
+   font-size:12px;
+  }
+
+  .sd-nav{
+
+   gap:3px;
+
+   margin-bottom:14px;
+
+  }
+
+  .sd-nav button{
+   font-size:12px;
+  }
+
+  .sd-play-row{
+
+   grid-template-columns:1fr;
+
+   gap:8px;
+
+  }
+
+  .sd-panel .sd-ships button{
+   min-width:100px;
+  }
+
+  .sd-panel .sd-items{
+
+   grid-template-columns:
+    repeat(auto-fit,minmax(125px,1fr));
+
+  }
+
+  #touch .sd-pad{
+
+   grid-template-columns:repeat(3,46px);
+
+   grid-template-rows:repeat(2,46px);
+
+  }
+
+  #touch .sd-pad button{
+
+   width:46px;
+
+   height:46px;
+
+  }
+
+  #touch .sd-actions button{
+   min-width:100px;
+  }
+
+ }
+
+ `;
+
+ // Eliminar el comentario de estilo no válido.
+ css.textContent=css.textContent.replace(
+  "// CONTROLES TÁCTILES",
+  "/* CONTROLES TÁCTILES */"
+ );
+
+ document.head.append(css);
+
+ // CREAR EL NUEVO MENÚ
+
+ const head=document.createElement("div");
+
+ head.className="sd-head";
+
+ head.append(message,wallet);
+
+ const nav=document.createElement("div");
+
+ nav.className="sd-nav";
+
+ nav.setAttribute("role","tablist");
+
+ const panels=[];
+ const tabs=[];
+
+ const definitions=[
+
+  ["Jugar","play"],
+
+  ["Naves","ships"],
+
+  ["Tienda","shop"],
+
+  ["Ajustes","settings"]
+
+ ];
+
+ definitions.forEach(([label,id],i)=>{
+
+  const b=document.createElement("button");
+
+  b.type="button";
+
+  b.id="sd-tab-"+id;
+
+  b.textContent=label;
+
+  b.setAttribute("role","tab");
+
+  const p=document.createElement("section");
+
+  p.className="sd-panel";
+
+  p.id="sd-panel-"+id;
+
+  p.setAttribute("role","tabpanel");
+
+  p.setAttribute("aria-labelledby",b.id);
+
+  b.setAttribute("aria-controls",p.id);
+
+  b.addEventListener(
+   "click",
+   ()=>openTab(i)
+  );
+
+  nav.append(b);
+
+  tabs.push(b);
+
+  panels.push(p);
+
+ });
+
+ function openTab(i){
+
+  tabs.forEach((b,j)=>{
+
+   b.setAttribute(
+
+    "aria-selected",
+
+    String(i===j)
+
+   );
+
+   panels[j].hidden=i!==j;
+
+  });
+
+ }
+
+ // PESTAÑA JUGAR
+
+ playRow.classList.add("sd-play-row");
+
+ if(intro){
+
+  panels[0].append(intro);
+
+ }
+
+ if(mission){
+
+  mission.classList.add("sd-mission");
+
+  panels[0].append(mission);
+
+ }
+
+ panels[0].append(playRow);
+
+ // SIGUIENTE SECTOR
+
+ const next=document.createElement("button");
+
+ next.id="sd-next";
+
+ next.textContent="SIGUIENTE SECTOR →";
+
+ next.hidden=true;
+
+ playRow.append(next);
+
+ next.addEventListener("click",()=>{
+
+  if(
+   sector<sectors.length-1&&
+   sector<profile.unlocked
+  ){
+
+   sector++;
+
+   updateMenu();
+
+   start();
+
+  }
+
+ });
+
+ // PESTAÑA NAVES
+
+ if(shipsTitle){
+
+  panels[1].append(shipsTitle);
+
+ }
+
+ if(shipsBox){
+
+  panels[1].append(shipsBox);
+
+ }
+
+ // PESTAÑA TIENDA
+
+ if(upgradeRow){
+
+  panels[2].append(upgradeRow);
+
+ }
+
+ if(store){
+
+  store.open=true;
+
+  panels[2].append(store);
+
+ }
+
+ // PESTAÑA AJUSTES
+
+ if(settings){
+
+  settings.open=true;
+
+  panels[3].append(settings);
+
+ }
+
+ if(audio){
+
+  audio.classList.add("sd-audio");
+
+  panels[3].append(audio);
+
+ }
+
+ // ORGANIZAR TODOS LOS ELEMENTOS
+
+ menu.replaceChildren(
+
+  head,
+
+  nav,
+
+  notice,
+
+  ...panels
+
+ );
+
+ stage.before(menu);
+
+ openTab(0);
+
+ // NUEVA DISTRIBUCIÓN TÁCTIL
+
+ const touch=$("touch");
+
+ const pad=document.createElement("div");
+
+ pad.className="sd-pad";
+
+ const actions=document.createElement("div");
+
+ actions.className="sd-actions";
+
+ for(const b of touch.querySelectorAll("[data-key]")){
+
+  pad.append(b);
+
+ }
+
+ const shoot=touch.querySelector(
+  '[aria-label="Disparo de energía"]'
+ );
+
+ const power=touch.querySelector(
+  '[aria-label="Habilidad especial"]'
+ );
+
+ if(shoot){
+
+  shoot.textContent="⚡ DISPARAR";
+
+  actions.append(shoot);
+
+ }
+
+ if(power){
+
+  power.textContent="Q · HABILIDAD";
+
+  actions.append(power);
+
+ }
+
+ touch.replaceChildren(pad,actions);
+
+ // INSTRUCCIONES DE TECLADO
+
+ const legend=document.createElement("p");
+
+ legend.id="sd-legend";
+
+ legend.textContent=
+
+  "WASD / flechas: mover · Espacio: disparar · Q: habilidad · P: pausa · R: reiniciar";
+
+ for(const p of Array.from(
+  document.querySelector("main").children
+ )){
+
+  if(p.tagName==="P")p.remove();
+
+ }
+
+ $("playControls").after(legend);
+
+ // ACTUALIZAR PANTALLA
+
+ function layout(){
+
+  const inMenu=[
+
+   "menu",
+
+   "win",
+
+   "over",
+
+   "finished"
+
+  ].includes(state);
+
+  document.body.classList.toggle(
+
+   "sd-main-menu",
+
+   inMenu
+
+  );
+
+  if(inMenu){
+
+   openTab(0);
+
+   next.hidden=!(
+
+    state==="win"&&
+
+    sector<sectors.length-1&&
+
+    sector<profile.unlocked
+
+   );
+
+   $("start").textContent=
+
+    state==="over"?"REINTENTAR":
+
+    state==="win"?"REPETIR SECTOR":
+
+    "JUGAR";
+
+  }
+
+ }
+
+ const oldScreen=screen;
+
+ screen=function(s,msg){
+
+  oldScreen(s,msg);
+
+  layout();
+
+ };
+
+ $("sector").addEventListener("change",()=>{
+
+  $("start").textContent="JUGAR";
+
+  next.hidden=true;
+
+ });
+
+ layout();
+
+})();
+</script>
