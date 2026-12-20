@@ -1241,3 +1241,280 @@ refresh();
 
 })();
 </script>
+<script>
+// NEXUS GAMES - KINGDOM RISE
+(() => {
+
+ if(document.getElementById("kingdomCard"))return;
+
+ const games=document.querySelector(".games");
+ if(!games)return;
+
+ const card=document.createElement("article");
+
+ card.className="game";
+ card.id="kingdomCard";
+
+ card.innerHTML=
+  '<div class="cover">'+
+  '<canvas id="kingdomCover" width="240" height="150"></canvas>'+
+  '</div>'+
+  '<div class="game-info">'+
+  '<div class="game-title">'+
+  '<h3>Kingdom Rise</h3>'+
+  '<button id="kingdomHeart" class="heart" type="button" aria-pressed="false">♡</button>'+
+  '</div>'+
+  '<p class="tags">Estrategia · Simulación medieval</p>'+
+  '<p class="info">Construye tu reino, comercia y explora 12 regiones.</p>'+
+  '<a class="play" href="./KINGDOM-RISE/index.html">Jugar →</a>'+
+  '</div>';
+
+ games.append(card);
+
+ // PORTADA PIXEL ART
+
+ const c=document.getElementById("kingdomCover").getContext("2d");
+
+ function r(x,y,w,h,color){
+
+  c.fillStyle=color;
+  c.fillRect(x,y,w,h);
+
+ }
+
+ r(0,0,240,150,"#88afb4");
+ r(197,13,22,22,"#f5d58c");
+
+ for(let i=0;i<4;i++){
+
+  for(let j=0;j<9;j++){
+
+   r(
+    i*70-20+j*4,
+    83-j*5,
+    70-j*8,
+    65+j*5,
+    "#607f79"
+   );
+
+  }
+
+ }
+
+ r(0,83,240,67,"#79965c");
+
+ for(let i=0;i<60;i++){
+
+  r(
+   (i*37)%240,
+   86+(i*13)%62,
+   3,1,"#65834d"
+  );
+
+ }
+
+ // RÍO
+
+ for(let y=84;y<150;y++){
+
+  const x=Math.round(
+   200+Math.sin(y*.09)*15
+  );
+
+  r(x,y,25,1,"#5794a0");
+
+  r(x+3,y,17,1,"#76afb6");
+
+ }
+
+ // CAMINOS
+
+ r(0,128,176,6,"#b5a17b");
+ r(108,104,8,30,"#b5a17b");
+
+ // ÁRBOLES
+
+ function tree(x,y){
+
+  r(x+6,y+13,4,11,"#6d5039");
+  r(x+1,y+8,15,10,"#355b40");
+  r(x+4,y+3,9,10,"#507d4d");
+  r(x+6,y,5,6,"#789953");
+
+ }
+
+ for(const p of [
+  [8,66],[30,72],[56,89],
+  [159,73],[174,86],
+  [0,113],[218,103],[224,62]
+ ])tree(...p);
+
+ // CASTILLO
+
+ function wall(x,y,w,h){
+
+  r(x,y,w,h,"#a3aaa0");
+
+  for(let j=4;j<h;j+=5){
+
+   r(x,y+j,w,1,"#737f76");
+
+   for(let i=j%2?4:0;i<w;i+=9){
+
+    r(x+i,y+j-4,1,4,"#87938a");
+
+   }
+
+  }
+
+ }
+
+ function tower(x,y){
+
+  wall(x,y+5,26,48);
+
+  r(x-2,y+4,30,4,"#c1c8ad");
+
+  for(let i=0;i<4;i++)
+   r(x-2+i*8,y,6,5,"#d0d4bd");
+
+  r(x+10,y+17,5,12,"#3c4c45");
+
+ }
+
+ wall(77,57,76,49);
+ wall(94,35,42,47);
+
+ r(92,32,46,5,"#bcc3ab");
+
+ for(let i=0;i<6;i++)
+  r(92+i*8,28,6,7,"#c5cbb7");
+
+ r(111,16,2,14,"#e2d7aa");
+ r(113,16,17,9,"#ae563c");
+
+ tower(65,53);
+ tower(139,53);
+
+ r(105,84,20,22,"#5c4936");
+ r(108,80,14,6,"#5c4936");
+
+ // CASAS
+
+ function house(x,y){
+
+  r(x+3,y+12,25,17,"#d2b38b");
+
+  for(let i=0;i<7;i++){
+
+   r(
+    x+14-i*2,
+    y+i*2,
+    4+i*4,3,"#a65a42"
+   );
+
+  }
+
+  r(x+11,y+19,8,10,"#6d4b31");
+  r(x+5,y+16,4,5,"#f0d48b");
+  r(x+22,y+16,4,5,"#f0d48b");
+
+ }
+
+ house(19,96);
+ house(46,111);
+ house(142,111);
+
+ // FAVORITOS Y BUSCADOR
+
+ const heart=document.getElementById("kingdomHeart");
+ const search=document.getElementById("search");
+ const empty=document.getElementById("empty");
+ const favorites=document.getElementById("favorites");
+
+ let saved=false;
+
+ try{
+
+  saved=localStorage.getItem("nexusKingdomFavorite")==="yes";
+
+ }catch(e){}
+
+ function refreshKingdom(){
+
+  const query=search.value.trim().toLowerCase();
+
+  const onlyFav=favorites.getAttribute(
+   "aria-pressed"
+  )==="true";
+
+  const matches=
+   "kingdom rise reino medieval estrategia simulación construccion ciudad pixel art"
+   .includes(query);
+
+  card.hidden=!(matches&&(!onlyFav||saved));
+
+  heart.textContent=saved?"♥":"♡";
+
+  heart.setAttribute(
+   "aria-pressed",String(saved)
+  );
+
+  if(empty){
+
+   const cards=[
+    ...games.querySelectorAll(".game")
+   ];
+
+   empty.hidden=cards.some(g=>!g.hidden);
+
+   const hasFav=cards.some(g=>
+
+    g.querySelector(".heart")?.getAttribute(
+     "aria-pressed"
+    )==="true"
+
+   );
+
+   empty.textContent=onlyFav&&!hasFav?
+
+    "Todavía no tienes juegos favoritos.":
+
+    "No se encontraron juegos.";
+
+  }
+
+ }
+
+ heart.addEventListener("click",()=>{
+
+  saved=!saved;
+
+  localStorage.setItem(
+   "nexusKingdomFavorite",
+   saved?"yes":"no"
+  );
+
+  refreshKingdom();
+
+ });
+
+ search.addEventListener(
+  "input",refreshKingdom
+ );
+
+ for(const id of [
+  "all","favorites","navFavorites",
+  "heart","starHeart"
+ ]){
+
+  document.getElementById(id)?.addEventListener(
+   "click",refreshKingdom
+  );
+
+ }
+
+ refreshKingdom();
+
+})();
+</script>

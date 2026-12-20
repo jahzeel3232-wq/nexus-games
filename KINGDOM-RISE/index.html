@@ -1,0 +1,64 @@
+
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kingdom Rise | Nexus Games</title>
+<link rel="stylesheet" href="style.css">
+<script src="game.js" defer></script>
+</head>
+<body>
+
+<header>
+ <a href="../index.html">← NEXUS GAMES</a>
+ <h1>KINGDOM <span>RISE</span></h1>
+</header>
+
+<main>
+
+ <div class="topbar">
+
+  <div>
+   <h2>Valle de Roblemar</h2>
+   <p id="position">Explorando el territorio</p>
+  </div>
+
+  <div class="tools">
+   <button id="minus" aria-label="Alejar">−</button>
+   <output id="zoom">100%</output>
+   <button id="plus" aria-label="Acercar">+</button>
+   <button id="center">Centrar</button>
+  </div>
+
+ </div>
+
+ <div class="map-frame">
+
+  <canvas id="game" width="960" height="576"
+   aria-label="Mapa del territorio medieval">
+  </canvas>
+
+  <div class="map-label">
+   VALLE DE ROBLEMAR
+  </div>
+
+ </div>
+
+ <div class="bottom">
+
+  <span><i class="grass"></i> Pradera</span>
+  <span><i class="forest"></i> Bosque</span>
+  <span><i class="water"></i> Río</span>
+  <span><i class="stone"></i> Montaña</span>
+
+ </div>
+
+ <p class="help">
+  WASD o flechas · Arrastra el mapa ·
+  Rueda del ratón o + / − para zoom
+ </p>
+
+</main>
+</body>
+</html>
